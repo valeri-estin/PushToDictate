@@ -1,6 +1,6 @@
 # PushToDictate
 
-Local push-to-talk dictation for Debian 13, KDE Plasma 6 and Wayland. Native German Qt Widgets interface, CPU-based whisper.cpp and local model storage. This is a development build. Actual microphone, shortcut, focus, external paste and overlay behavior must be verified in the target session before release.
+Local push-to-talk dictation for Debian 13, KDE Plasma 6 and Wayland. Native German Qt Widgets interface, CPU-based whisper.cpp and local model storage. The interface uses the light reference design with a complete application palette, including dialogs and controls, on both light and dark KDE desktops. This is a development build. Actual microphone, shortcut, focus, external paste and overlay behavior must be verified in the target session before release.
 
 ## Build and run on Debian 13
 
@@ -25,7 +25,7 @@ The first build fetches whisper.cpp v1.7.6 at the pinned commit. It never fetche
 ## First run
 
 1. In **Audio**, select your microphone and run the ten-second level test.
-2. In **Modelle**, choose a local trusted Whisper `.bin` file to import, or explicitly start a catalog download. Select the imported model and click **Aktivieren**. Start with Small multilingual; Tiny can be used to explore performance.
+2. In **Modelle**, choose a local trusted Whisper `.bin` file to import, or explicitly start a catalog download. Select the imported model and click **Aktivieren**. Start with Small multilingual; Tiny can be used to explore performance. When the library is empty, the selection and activation controls are disabled and the recommended download is offered directly. The newly downloaded model is selected for explicit activation.
 3. In **Diktat**, hold **Zum Diktieren halten**, speak, release, and check the internal field. German is the default. Use **Sprachen** to configure English/Italian or other available codes.
 4. In **Tastenbelegung**, click **Globale Taste festlegen**. Confirm the KDE portal dialog. Verify that pressing and releasing produces the expected lifecycle. A mouse-side-button-to-F13 remapper is a separate manual experiment, not installed by this application.
 5. In **Textausgabe**, start the external fixed-text test. Copy the text into an empty editor first. The optional second global shortcut requires the RemoteDesktop permission and positively identified AT-SPI editable focus. Verify its behavior in a disposable editor. The result is reported as an insertion request; actual acceptance is a manual observation. Automatic paste is withheld pending the full focus and hardware validation.

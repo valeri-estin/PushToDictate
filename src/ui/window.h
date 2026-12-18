@@ -49,6 +49,8 @@ class Window : public QMainWindow {
     void activateModel(const QString &id);
     void importModel();
     void refreshModels();
+    void refreshModelControls();
+    void downloadModel(const CatalogModel &model);
     void refreshHistory();
     void saveHistory(const SpeechResult &result);
     QString applyDictionary(const QString &text) const;
@@ -81,9 +83,10 @@ class Window : public QMainWindow {
     QJsonObject jobDictionary_;
     std::shared_ptr<std::atomic_bool> cancelled_;
     QLabel *status_ = nullptr, *message_ = nullptr, *clock_ = nullptr, *pendingLabel_ = nullptr,
-           *diagnostics_ = nullptr, *languageLabel_ = nullptr;
+           *diagnostics_ = nullptr, *languageLabel_ = nullptr, *modelHint_ = nullptr;
     QPushButton *hold_ = nullptr, *pause_ = nullptr, *languages_ = nullptr, *modelLanguages_ = nullptr,
-                *copyPending_ = nullptr, *discardPending_ = nullptr, *activate_ = nullptr, *import_ = nullptr;
+                *copyPending_ = nullptr, *discardPending_ = nullptr, *activate_ = nullptr, *import_ = nullptr,
+                *recommendedDownload_ = nullptr, *removeModel_ = nullptr;
     QTextEdit *test_ = nullptr;
     QFrame *pendingFrame_ = nullptr;
     QStackedWidget *pages_ = nullptr;

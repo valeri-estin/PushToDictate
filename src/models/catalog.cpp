@@ -62,6 +62,8 @@ void Downloader::start(const CatalogModel &model, const QString &directory) {
     }
     file_->setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     request(model.url());
+    if (active())
+        emit progress(0, model.bytes);
 }
 void Downloader::request(const QUrl &url) {
     if (!allowed(url) || redirects_ > 6) {

@@ -29,6 +29,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
+#include <QPalette>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -291,12 +292,38 @@ Window::~Window() {
         history_.close();
 }
 void Window::setupUi() {
+    // The light mockup is an application theme, independent of the desktop's color scheme.
+    QApplication::setStyle("Fusion");
+    QPalette theme;
+    theme.setColor(QPalette::Window, QColor("#fafafd"));
+    theme.setColor(QPalette::WindowText, QColor("#242337"));
+    theme.setColor(QPalette::Base, QColor("#ffffff"));
+    theme.setColor(QPalette::AlternateBase, QColor("#f9f9fc"));
+    theme.setColor(QPalette::Text, QColor("#242337"));
+    theme.setColor(QPalette::Button, QColor("#ffffff"));
+    theme.setColor(QPalette::ButtonText, QColor("#242337"));
+    theme.setColor(QPalette::PlaceholderText, QColor("#717184"));
+    theme.setColor(QPalette::ToolTipBase, QColor("#ffffff"));
+    theme.setColor(QPalette::ToolTipText, QColor("#242337"));
+    theme.setColor(QPalette::Highlight, QColor("#6546da"));
+    theme.setColor(QPalette::HighlightedText, QColor("#ffffff"));
+    theme.setColor(QPalette::Accent, QColor("#6546da"));
+    theme.setColor(QPalette::Link, QColor("#5838c6"));
+    theme.setColor(QPalette::LinkVisited, QColor("#7146a1"));
+    theme.setColor(QPalette::Light, QColor("#ffffff"));
+    theme.setColor(QPalette::Midlight, QColor("#f1eefc"));
+    theme.setColor(QPalette::Mid, QColor("#d0cdda"));
+    theme.setColor(QPalette::Dark, QColor("#9b98a8"));
+    theme.setColor(QPalette::Shadow, QColor("#626071"));
+    for (const auto role : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText})
+        theme.setColor(QPalette::Disabled, role, QColor("#717184"));
+    QApplication::setPalette(theme);
     qApp->setStyleSheet(R"(
-        QWidget {font-size:14px;color:#242337;} QWidget#page {background:#fafafd;} QMainWindow, QStackedWidget {background:#fafafd;}
+        QWidget {font-size:14px;color:#242337;} QDialog, QMessageBox, QMenu {background:#fafafd;color:#242337;} QToolTip {background:white;color:#242337;border:1px solid #e6e5ed;} QAbstractItemView {background:white;color:#242337;selection-background-color:#6546da;selection-color:white;} QHeaderView::section {background:#f1eefc;color:#242337;border:1px solid #e6e5ed;padding:6px;} QWidget#page {background:#fafafd;} QMainWindow, QStackedWidget {background:#fafafd;}
         QFrame#sidebar {background:white;border-right:1px solid #e6e5ed;} QLabel#brand {font-size:22px;font-weight:700;color:#6546da;} QLabel#title {font-size:28px;font-weight:700;} QLabel#heading {font-size:17px;font-weight:650;} QLabel#muted {color:#717184;font-size:13px;} QLabel#status {background:#e2f6ec;color:#147956;border-radius:12px;padding:6px 12px;} QLabel#notice {background:#efebfd;color:#58459a;padding:10px;border-radius:8px;}
         QFrame#card {background:white;border:1px solid #e6e5ed;border-radius:15px;} QFrame#hero {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #211b44,stop:0.65 #39265e,stop:1 #643bc2);border-radius:18px;} QLabel#clock {color:white;font-size:30px;font-weight:600;} QLabel#heroHint {color:#d8d1f6;}
         QPushButton,QComboBox,QSpinBox,QLineEdit {background:white;border:1px solid #e6e5ed;border-radius:9px;padding:9px 13px;} QPushButton:hover {background:#f1eefc;color:#6546da;} QPushButton:checked {background:#eeeafd;color:#5939cc;font-weight:600;} QPushButton:focus,QComboBox:focus,QTextEdit:focus,QLineEdit:focus {border:2px solid #9777ff;} QPushButton:disabled {color:#9996a4;background:#f4f3f8;} QPushButton#primary {background:#6546da;color:white;font-weight:600;} QPushButton#hold {background:white;color:#392577;border-radius:22px;padding:12px 30px;font-weight:700;} QPushButton#hold:disabled {background:#eeeaf5;color:#8e83a8;}
-        QPushButton#nav {text-align:left;border:0;padding:11px 14px;} QTextEdit,QListWidget {background:#f9f9fc;border:1px solid #e6e5ed;border-radius:9px;padding:8px;} QProgressBar {border:1px solid #e6e5ed;border-radius:6px;text-align:center;} QProgressBar::chunk {background:#6546da;} QScrollArea {border:0;background:#fafafd;}
+        QPushButton#nav {text-align:left;border:0;padding:11px 14px;} QTextEdit,QListWidget {background:#f9f9fc;border:1px solid #e6e5ed;border-radius:9px;padding:8px;} QProgressBar {background:#f1eefc;color:#242337;border:1px solid #e6e5ed;border-radius:6px;text-align:center;} QProgressBar::chunk {background:#6546da;} QScrollArea {border:0;background:#fafafd;}
     )");
     auto *root = new QWidget;
     auto *outer = new QHBoxLayout(root);
@@ -479,11 +506,27 @@ void Window::setupUi() {
     });
     auto *recognition = card(layouts[2], tr("Erkennung"));
     models_ = new QComboBox;
+    models_->setObjectName("installedModels");
+    models_->setMinimumWidth(240);
     row(recognition, tr("Installierte Modelle"))->addWidget(models_);
+    modelHint_ = label("", "muted");
+    recognition->addWidget(modelHint_);
+    recommendedDownload_ = button(tr("Empfehlung: Small herunterladen"), "primary");
+    recommendedDownload_->setObjectName("recommendedDownload");
+    recognition->addWidget(recommendedDownload_, 0, Qt::AlignLeft);
+    connect(recommendedDownload_, &QPushButton::clicked, this, [this] {
+        for (const auto &model : catalog())
+            if (model.filename == "ggml-small.bin") {
+                downloadModel(model);
+                break;
+            }
+    });
     activate_ = button(tr("Aktivieren"), "primary");
+    activate_->setObjectName("activateModel");
     recognition->addWidget(activate_, 0, Qt::AlignRight);
     connect(activate_, &QPushButton::clicked, this,
             [this] { activateModel(models_->currentData().toString()); });
+    connect(models_, &QComboBox::currentIndexChanged, this, [this] { refreshModelControls(); });
     modelLanguages_ = button("");
     row(recognition, tr("Sprachen"), tr("Eine oder mehrere auswählen"))->addWidget(modelLanguages_);
     connect(modelLanguages_, &QPushButton::clicked, this, &Window::chooseLanguages);
@@ -499,9 +542,9 @@ void Window::setupUi() {
     library->addWidget(label(
         tr("Modelle aus vertrauenswürdiger Quelle importieren. Ein lokaler Hash bestätigt keine Herkunft."),
         "muted"));
-    auto *remove = button(tr("Inaktives Modell entfernen"));
-    library->addWidget(remove);
-    connect(remove, &QPushButton::clicked, this, [this] {
+    removeModel_ = button(tr("Inaktives Modell entfernen"));
+    library->addWidget(removeModel_);
+    connect(removeModel_, &QPushButton::clicked, this, [this] {
         const auto id = models_->currentData().toString();
         if (busy_ || id.isEmpty() || id == activeModel_)
             return;
@@ -509,46 +552,57 @@ void Window::setupUi() {
                                   tr("Verwaltete Modelldatei wirklich löschen?")) == QMessageBox::Yes) {
             QFile::remove(Settings::modelDirectory() + "/" + id);
             refreshModels();
+            refresh();
         }
     });
     auto *catalogCard = card(layouts[2], tr("Weitere Modelle"));
     auto *progress = new QProgressBar;
     progress->setRange(0, 100);
     progress->setValue(0);
+    progress->setObjectName("modelDownloadProgress");
+    progress->setTextVisible(false);
+    auto *downloadStatus = label("", "muted");
+    downloadStatus->hide();
+    catalogCard->addWidget(downloadStatus);
+    progress->hide();
     catalogCard->addWidget(progress);
     auto *stopDownload = button(tr("Download abbrechen"));
     stopDownload->setEnabled(false);
+    stopDownload->hide();
     catalogCard->addWidget(stopDownload);
     connect(stopDownload, &QPushButton::clicked, &downloader_, &Downloader::cancel);
     for (const auto &model : catalog()) {
         auto *line = row(catalogCard, model.name, tr("Mehrsprachig · %1 MB").arg(model.bytes / 1000000));
         auto *download = button(tr("Herunterladen"));
         line->addWidget(download);
-        connect(download, &QPushButton::clicked, this, [this, model] {
-            if (downloader_.active())
-                return;
-            const auto directory = Settings::modelDirectory();
-            const auto description = tr("%1 (%2 MB) herunterladen?\nQuelle: Hugging Face\nZiel: %3")
-                                         .arg(model.name)
-                                         .arg(model.bytes / 1000000)
-                                         .arg(directory);
-            if (QMessageBox::question(this, tr("Modelldownload"), description) == QMessageBox::Yes)
-                downloader_.start(model, directory);
-        });
+        connect(download, &QPushButton::clicked, this, [this, model] { downloadModel(model); });
     }
-    connect(&downloader_, &Downloader::progress, this, [progress, stopDownload](qint64 bytes, qint64 total) {
-        progress->setValue(int(bytes * 100 / total));
-        stopDownload->setEnabled(true);
-    });
+    connect(
+        &downloader_, &Downloader::progress, this,
+        [progress, stopDownload, downloadStatus](qint64 bytes, qint64 total) {
+            const auto percent = int(bytes * 100 / total);
+            progress->setValue(percent);
+            downloadStatus->setText(
+                tr("Download: %1 von %2 MB · %3 %").arg(bytes / 1000000).arg(total / 1000000).arg(percent));
+            downloadStatus->show();
+            stopDownload->setEnabled(true);
+            progress->show();
+            stopDownload->show();
+        });
     connect(&downloader_, &Downloader::finished, this,
-            [this, progress, stopDownload](const QString &id, const QString &error) {
+            [this, progress, stopDownload, downloadStatus](const QString &id, const QString &error) {
                 progress->setValue(error.isEmpty() ? 100 : 0);
                 stopDownload->setEnabled(false);
+                stopDownload->hide();
+                progress->hide();
+                downloadStatus->hide();
                 refreshModels();
-                if (!id.isEmpty())
-                    models_->setCurrentIndex(models_->findData(id));
+                const auto index = models_->findData(id);
+                if (!id.isEmpty() && index >= 0)
+                    models_->setCurrentIndex(index);
                 notify(error.isEmpty() ? tr("Integritätsprüfung bestanden. Modell kann aktiviert werden.")
                                        : error);
+                refresh();
             });
     auto *dict = card(layouts[3], tr("Textregeln"));
     auto *dictOn = new QCheckBox(tr("Ersetzungen anwenden"));
@@ -894,11 +948,11 @@ void Window::refresh() {
     if (!active)
         hold_->setEnabled((internal_ && controller_.held()) ||
                           (ready_ && !busy_ && !meter_ && state != State::Paused && pending_.isEmpty()));
-    for (QWidget *control : QList<QWidget *>{languages_, modelLanguages_, quickModels_, models_, activate_,
-                                             import_, microphones_})
+    for (QWidget *control : QList<QWidget *>{languages_, modelLanguages_, import_, microphones_})
         control->setEnabled(!active && !busy_ && !meter_);
     for (int i = 2; i < pages_->count() - 1; ++i)
         pages_->widget(i)->setEnabled(!active && !busy_ && !meter_);
+    refreshModelControls();
     const auto language = displayLanguage(settings_.group("speech"));
     languages_->setText(language + " ▾");
     modelLanguages_->setText(language + " ▾");
@@ -1148,6 +1202,7 @@ void Window::chooseLanguages() {
     });
 }
 void Window::refreshModels() {
+    const auto candidate = models_->currentData().toString();
     QSignalBlocker a(models_), b(quickModels_);
     models_->clear();
     quickModels_->clear();
@@ -1155,6 +1210,8 @@ void Window::refreshModels() {
     for (const auto &info :
          QDir(Settings::modelDirectory()).entryInfoList({"*.bin"}, QDir::Files | QDir::NoSymLinks)) {
         const auto id = info.fileName();
+        if (!QRegularExpression("^[a-f0-9]{64}\\.bin$").match(id).hasMatch())
+            continue;
         QString name = id.left(12);
         for (const auto &model : catalog())
             if (model.id() == id)
@@ -1163,13 +1220,63 @@ void Window::refreshModels() {
         models_->addItem(text, id);
         quickModels_->addItem(text, id);
     }
+    if (models_->count() == 0) {
+        models_->addItem(tr("Keine Modelle installiert"), QString());
+        quickModels_->setItemText(0, tr("Kein Modell installiert"));
+    }
     quickModels_->setCurrentIndex(std::max(0, quickModels_->findData(activeModel_)));
-    if (models_->findData(activeModel_) >= 0)
-        models_->setCurrentIndex(models_->findData(activeModel_));
+    const auto selected = models_->findData(candidate.isEmpty() ? activeModel_ : candidate);
+    if (selected >= 0)
+        models_->setCurrentIndex(selected);
+    refreshModelControls();
+}
+void Window::refreshModelControls() {
+    if (!models_ || !activate_ || !quickModels_ || !recommendedDownload_ || !removeModel_)
+        return;
+    const bool editable = !controller_.active() && !busy_ && !meter_;
+    const auto selected = models_->currentData().toString();
+    const bool installed = !selected.isEmpty();
+    models_->setEnabled(editable && installed);
+    quickModels_->setEnabled(editable && quickModels_->count() > 1);
+    activate_->setEnabled(editable && installed && (selected != activeModel_ || !ready_));
+    removeModel_->setEnabled(editable && installed && selected != activeModel_);
+    recommendedDownload_->setVisible(!installed);
+    recommendedDownload_->setEnabled(editable && !downloader_.active());
+    if (!installed) {
+        modelHint_->setText(
+            tr("Installiere zuerst ein Modell. Small ist der empfohlene Einstieg. Alternativ kannst du unten "
+               "eine lokale Datei importieren oder ein anderes Modell herunterladen."));
+    } else if (activeModel_.isEmpty() || !ready_) {
+        modelHint_->setText(tr("Wähle ein installiertes Modell aus und klicke auf Aktivieren."));
+    } else {
+        const auto index = models_->findData(activeModel_);
+        modelHint_->setText(
+            tr("Aktiv: %1").arg(index >= 0 ? models_->itemText(index) : activeModel_.left(12)));
+    }
+}
+void Window::downloadModel(const CatalogModel &model) {
+    if (downloader_.active()) {
+        notify(tr("Ein Modelldownload läuft bereits."));
+        return;
+    }
+    const auto directory = Settings::modelDirectory();
+    const auto description = tr("%1 (%2 MB) herunterladen?\nQuelle: Hugging Face\nZiel: %3")
+                                 .arg(model.name)
+                                 .arg(model.bytes / 1000000)
+                                 .arg(directory);
+    if (QMessageBox::question(this, tr("Modelldownload"), description) == QMessageBox::Yes) {
+        downloader_.start(model, directory);
+        if (downloader_.active())
+            notify(tr("%1 wird heruntergeladen. Fortschritt unter Weitere Modelle.").arg(model.name));
+        refresh();
+    }
 }
 void Window::activateModel(const QString &id) {
-    if (id.isEmpty() || busy_ || controller_.active() ||
-        !QRegularExpression("^[a-f0-9]{64}\\.bin$").match(id).hasMatch())
+    if (id.isEmpty()) {
+        notify(tr("Installiere zuerst ein Modell."));
+        return;
+    }
+    if (busy_ || controller_.active() || !QRegularExpression("^[a-f0-9]{64}\\.bin$").match(id).hasMatch())
         return;
     const auto path = Settings::modelDirectory() + "/" + id;
     const auto config = options();

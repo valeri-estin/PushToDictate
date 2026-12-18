@@ -77,3 +77,10 @@ Die Entwicklungsabhängigkeiten waren systemweit nicht installiert. `sudo` ist i
 4. Feste Unicode-Probe in Kate, Browser und Electron ausführen. Für die explizite zweite globale Aktion Tastatursimulation freigeben und mit F14 bzw. der vom Portal bestätigten Taste in einem leeren Testfeld prüfen. Geschützte Felder, Feldwechsel und Terminal in kontrollierter Umgebung testen.
 5. Falls Seitentaste nicht direkt funktioniert, gerätespezifische Zuordnung F13 in einem bewusst eingerichteten Remapper untersuchen. Debian bietet `input-remapper` und `input-remapper-gtk` 2.1.1; kein Remapper wurde installiert oder konfiguriert.
 6. Overlay-Vorschau ohne Mikrofon prüfen und erst danach reale Aufnahme- und Klicktests durchführen. Resultate in die obigen Tabellen eintragen.
+
+
+### Nachbesserung der Modellseite und KDE-Darstellung (18.12.2026)
+
+- Leerer Modellbestand wird ausdrücklich angezeigt. Auswahl und Aktivieren sind deaktiviert, ein direkter Small-Download wird angeboten. Nach Download/Import wird der Kandidat ausgewählt, die Aktivierung bleibt bewusst. Der Fortschrittsbalken samt Abbruchaktion erscheint ausschließlich während eines Downloads; Bytes und Prozent sind separat lesbar.
+- Die Anwendung verwendet eine vollständige helle Qt-Farbpalette gemäß HTML-Referenz und den Fusion-Widgetstil. Damit übernehmen Dialoge und Eingabekomponenten keine dunklen Breeze-Farben mit inkompatiblem Text. Deutsche Qt-Standardübersetzungen werden geladen, sofern installiert.
+- Der Headless-Smoke-Test setzt absichtlich zuerst eine dunkle Palette und prüft dann die Dialogfarben, leeren Modellbestand und einen vorhandenen lokalen Testkandidaten. Eine erneute echte Sichtprüfung im KDE-Desktop nach Neustart bleibt offen. Kein Modell wurde automatisch heruntergeladen.
