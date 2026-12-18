@@ -213,19 +213,63 @@ Window::Window(bool headless, QWidget *parent)
             cancel();
         notify(tr("Audioeingang unterbrochen oder Pufferlimit erreicht."));
     });
-    connect(&portal_, &Portal::pressed, this, [this] { begin(false); });
+    connect(&portal_, &Portal::pressed, this, [this] {
+        if (shortcutTestActive_) {
+            shortcutTestPressed_ = true;
+            shortcutTestState_->setText(tr("Taste gedrückt. Jetzt loslassen."));
+            return;
+        }
+        begin(false);
+    });
     connect(&portal_, &Portal::released, this, [this] {
+        if (shortcutTestActive_ || shortcutTestPressed_) {
+            const bool complete = shortcutTestPressed_ && shortcutTestActive_;
+            shortcutTestPressed_ = false;
+            shortcutTestActive_ = false;
+            shortcutTestDeadline_.stop();
+            if (complete)
+                shortcutTestState_->setText(tr("Geprüft: Drücken und Loslassen empfangen."));
+            refresh();
+            return;
+        }
         if (!internal_)
             release();
     });
     connect(&portal_, &Portal::confirmReleased, this, &Window::confirmOutput);
     connect(&output_, &OutputPortal::status, this, &Window::notify);
+    connect(&portal_, &Portal::connectionChanged, this, &Window::refreshTrigger);
+    connect(&portal_, &Portal::assignmentsChanged, this, [this](const QString &dictation, const QString &) {
+        auto trigger = settings_.group("trigger");
+        const auto kind = dictation.isEmpty() ? QString("unbound") : QString("keyboard");
+        if (trigger.value("shortcut").toString() != dictation || trigger.value("kind").toString() != kind) {
+            trigger["shortcut"] = dictation;
+            trigger["kind"] = kind;
+            if (!settings_.replace("trigger", trigger))
+                notify(settings_.error());
+        }
+        refreshTrigger();
+    });
+    shortcutTestDeadline_.setSingleShot(true);
+    connect(&shortcutTestDeadline_, &QTimer::timeout, this, [this] {
+        shortcutTestActive_ = false;
+        shortcutTestState_->setText(
+            tr("Zeitüberschreitung: kein vollständiges Druck-/Freigabepaar empfangen."));
+        if (shortcutTestPressed_) {
+            // A missing physical release must not leave the diagnostic or next recording armed.
+            shortcutTestPressed_ = false;
+            portal_.close();
+            notify(tr("Freigabe der Taste fehlt. Bitte Taste loslassen und erneut verbinden."));
+        }
+        refreshTrigger();
+    });
     connect(&portal_, &Portal::status, this, [this](const QString &text) {
         notify(text);
         refresh();
     });
     connect(&portal_, &Portal::lost, this, [this] {
         cancel();
+        shortcutTestActive_ = shortcutTestPressed_ = false;
+        shortcutTestDeadline_.stop();
         controller_.deviceLost();
         controller_.configure(ready_);
         refresh();
@@ -234,6 +278,8 @@ Window::Window(bool headless, QWidget *parent)
         output_.close();
         focus_.invalidate();
         cancel();
+        shortcutTestActive_ = shortcutTestPressed_ = false;
+        shortcutTestDeadline_.stop();
         controller_.deviceLost();
         controller_.configure(ready_);
         refresh();
@@ -277,6 +323,8 @@ Window::Window(bool headless, QWidget *parent)
     auto id = settings_.group("speech").value("activeModelId").toString();
     if (!id.isEmpty())
         activateModel(id);
+    if (!headless_ && settings_.group("trigger").value("kind").toString() == "keyboard")
+        portal_.restore();
 }
 Window::~Window() {
     cancel();
@@ -430,11 +478,11 @@ void Window::setupUi() {
     quickRow->addLayout(languageBox, 1);
     auto *triggerBox = new QVBoxLayout;
     triggerBox->addWidget(label(tr("Auslöser"), "muted"));
-    auto *triggerLink = button(tr("Taste festlegen"));
-    triggerBox->addWidget(triggerLink);
+    triggerLink_ = button(tr("Taste festlegen"));
+    triggerBox->addWidget(triggerLink_);
     quickRow->addLayout(triggerBox, 1);
     quick->addLayout(quickRow);
-    connect(triggerLink, &QPushButton::clicked, nav[4], &QPushButton::click);
+    connect(triggerLink_, &QPushButton::clicked, nav[4], &QPushButton::click);
     connect(languages_, &QPushButton::clicked, this, &Window::chooseLanguages);
     connect(quickModels_, &QComboBox::activated, this,
             [this](int i) { activateModel(quickModels_->itemData(i).toString()); });
@@ -687,24 +735,36 @@ void Window::setupUi() {
             notify(settings_.error());
     });
     auto *keys = card(layouts[4], tr("Push-to-Talk"));
-    auto *shortcut = new QLineEdit(settings_.group("trigger").value("shortcut").toString());
-    shortcut->setPlaceholderText("F13");
-    row(keys, tr("Bevorzugte Taste"), tr("Zum Beispiel F13 nach gerätespezifischem Remapping"))
-        ->addWidget(shortcut);
-    auto *bind = button(tr("Globale Taste festlegen"), "primary");
-    keys->addWidget(bind);
-    connect(bind, &QPushButton::clicked, this, [this, shortcut] {
+    triggerState_ = label(tr("Noch nicht festgelegt"));
+    row(keys, tr("Aktuelle Diktattaste"), tr("Die Auswahl erfolgt in den KDE-Systemeinstellungen."))
+        ->addWidget(triggerState_);
+    bindShortcut_ = button(tr("Globale Taste festlegen"), "primary");
+    keys->addWidget(bindShortcut_);
+    connect(bindShortcut_, &QPushButton::clicked, this, [this] {
         if (busy_ || controller_.active() || controller_.state() == State::Paused) {
             notify(tr("Diktat zuerst beenden oder fortsetzen."));
             return;
         }
-        if (setOption("trigger", "shortcut", shortcut->text().trimmed()))
-            portal_.bind(shortcut->text().trimmed());
+        portal_.bind();
     });
-    keys->addWidget(label(tr("Das Desktop-Portal entscheidet über die Freigabe. Die Seitentaste muss "
-                             "gegebenenfalls zuvor separat auf eine freie Funktionstaste abgebildet werden. "
-                             "Beide Ereignisse im realen Desktop prüfen."),
-                          "notice"));
+    testShortcut_ = button(tr("Taste testen (ohne Mikrofon)"));
+    keys->addWidget(testShortcut_);
+    shortcutTestState_ = label(tr("Drücken und Loslassen getrennt prüfen."), "muted");
+    keys->addWidget(shortcutTestState_);
+    connect(testShortcut_, &QPushButton::clicked, this, [this] {
+        if (!portal_.bound() || controller_.active() || busy_)
+            return;
+        shortcutTestActive_ = true;
+        shortcutTestPressed_ = false;
+        shortcutTestState_->setText(
+            tr("Drücke innerhalb von 10 Sekunden die zugewiesene Taste und lasse sie los."));
+        shortcutTestDeadline_.start(10000);
+        refreshTrigger();
+    });
+    keys->addWidget(
+        label(tr("Wähle im KDE-Dialog die Aktion „Zum Diktieren halten“, drücke deine Taste und bestätige "
+                 "mit Anwenden. Für eine Maus-Seitentaste kann ein separates Remapping auf F13 nötig sein."),
+              "notice"));
     // Audio and feedback.
     auto *audio = card(layouts[5], tr("Mikrofon"));
     microphones_ = new QComboBox;
@@ -953,6 +1013,7 @@ void Window::refresh() {
     for (int i = 2; i < pages_->count() - 1; ++i)
         pages_->widget(i)->setEnabled(!active && !busy_ && !meter_);
     refreshModelControls();
+    refreshTrigger();
     const auto language = displayLanguage(settings_.group("speech"));
     languages_->setText(language + " ▾");
     modelLanguages_->setText(language + " ▾");
@@ -962,8 +1023,28 @@ void Window::refresh() {
             .arg(QString::fromUtf8(qgetenv("XDG_SESSION_TYPE")), QString::fromLatin1(qVersion()),
                  headless_ ? tr("Geräteprüfung im Headless-Test deaktiviert")
                            : (portal_.available() ? tr("verfügbar") : tr("nicht verfügbar")),
-                 portal_.bound() ? tr("registriert (Gerätetest offen)") : tr("unbelegt"),
+                 portal_.bound() ? portal_.dictationShortcut() : tr("unbelegt"),
                  activeModel_.isEmpty() ? tr("keines") : activeModel_.left(12)));
+}
+void Window::refreshTrigger() {
+    if (!triggerState_ || !triggerLink_ || !bindShortcut_ || !testShortcut_)
+        return;
+    const bool editable = !controller_.active() && !busy_ && !meter_ && controller_.state() != State::Paused;
+    const auto stored = settings_.group("trigger").value("shortcut").toString();
+    if (portal_.bound()) {
+        triggerState_->setText(portal_.dictationShortcut());
+        triggerLink_->setText(portal_.dictationShortcut() + " ›");
+        bindShortcut_->setText(tr("Globale Taste ändern"));
+    } else {
+        triggerState_->setText(portal_.pending()  ? tr("Verbindung wird eingerichtet …")
+                               : stored.isEmpty() ? tr("Noch nicht festgelegt")
+                                                  : tr("%1 · nicht verbunden").arg(stored));
+        triggerLink_->setText(tr("Taste festlegen"));
+        bindShortcut_->setText(tr("Globale Taste festlegen"));
+    }
+    bindShortcut_->setEnabled(editable && !portal_.pending() && !shortcutTestActive_ &&
+                              !shortcutTestPressed_);
+    testShortcut_->setEnabled(editable && portal_.bound() && !shortcutTestActive_ && !shortcutTestPressed_);
 }
 bool Window::setOption(const QString &group, const QString &key, const QJsonValue &value) {
     if (controller_.active() || busy_) {
@@ -1006,6 +1087,14 @@ void Window::begin(bool internal) {
     }
     if (busy_ || meter_ || !pending_.isEmpty()) {
         notify(tr("Beschäftigt oder Vorschau noch offen."));
+        return;
+    }
+    if (!ready_) {
+        notify(tr("Aktiviere zuerst ein Sprachmodell."));
+        return;
+    }
+    if (controller_.state() == State::Paused) {
+        notify(tr("Diktat ist pausiert."));
         return;
     }
     if (controller_.held())
@@ -1108,9 +1197,14 @@ void Window::cancel() {
 void Window::togglePause() {
     if (controller_.state() == State::Paused) {
         controller_.resume(ready_);
-        notify(tr("Fortgesetzt. Globale Taste bei Bedarf erneut freigeben."));
+        if (!headless_ && settings_.group("trigger").value("kind").toString() == "keyboard")
+            portal_.restore();
+        else
+            notify(tr("Fortgesetzt. Globale Taste bei Bedarf erneut freigeben."));
     } else {
         cancel();
+        shortcutTestActive_ = shortcutTestPressed_ = false;
+        shortcutTestDeadline_.stop();
         portal_.close();
         output_.close();
         focus_.invalidate();

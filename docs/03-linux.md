@@ -32,3 +32,14 @@ Mit einem festen Unicode-Testtext in Kate, einem Browser-Textfeld und einem Elec
 [Linux-Ereignisse](https://docs.kernel.org/input/event-codes.html) · [uinput](https://docs.kernel.org/input/uinput.html) · [Qt Clipboard](https://doc.qt.io/qt-6/qclipboard.html) · [Debian wl-clipboard](https://packages.debian.org/trixie/wl-clipboard) · [GlobalShortcuts](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html)
 
 Verfügbarkeit auf dem Zielgerät separat nachweisen. Nur den tatsächlich getesteten Pfad als unterstützt ausweisen.
+
+
+### KDE Plasma 6.3.5 – Lebenszyklus globaler Tasten
+
+Bei einem direkt gestarteten Host-Programm ohne vom Portal erkannte Desktop-ID verwendet KDE das Sitzungstoken als Komponentenname. Deswegen besitzt PushToDictate ein festes, anwendungsspezifisches Sitzungstoken für globale Tasten. Request-Tokens bleiben individuell. KDE öffnet bei `BindShortcuts` die Systemsteuerung und antwortet, bevor die Benutzerauswahl abgeschlossen ist. Leere `trigger_description` bedeuten keine gültige Tastenbelegung. Die Anwendung hält die Sitzung offen und aktualisiert die Anzeige über `ShortcutsChanged` und `ListShortcuts`.
+
+Bei der ersten Registrierung unter Plasma 6.3 wird die Sitzung einmal mit dem gleichen Token erneut verbunden, da die Backend-Implementierung die KGlobalAccel-Komponentenreferenz bereits vor der Aktionsregistrierung auflöst. Gespeicherte Zuordnungen können danach bei Neustart oder Fortsetzen ohne erneute Auswahl geladen werden. Globale Aufnahmen benötigen ein vollständiges Druck-/Freigabepaar der tatsächlich zugewiesenen Aktion. Ein gesonderter Tastentest verwendet kein Mikrofon.
+
+Bei Konflikten aus früheren Entwicklungsständen kann der Benutzer die alte PushToDictate-Aktion `token_ptd_…` einmalig in KDE neu zuweisen. Es werden keine KDE-Konfigurationsdateien direkt verändert.
+
+Quellen: [KDE Portal 6.3.5](https://github.com/KDE/xdg-desktop-portal-kde/blob/v6.3.5/src/globalshortcuts.cpp), [KDE-Sitzungsimplementierung](https://github.com/KDE/xdg-desktop-portal-kde/blob/v6.3.5/src/session.cpp), [KDE-Komponentenname](https://github.com/KDE/xdg-desktop-portal-kde/blob/v6.3.5/src/session.h), [XDG GlobalShortcuts](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html).

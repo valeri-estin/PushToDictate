@@ -59,6 +59,7 @@ class Window : public QMainWindow {
     void updatePending();
     void overlayMessage(const QByteArray &message);
     void confirmOutput();
+    void refreshTrigger();
     bool setOption(const QString &group, const QString &key, const QJsonValue &value);
     Settings settings_;
     Controller controller_;
@@ -69,12 +70,13 @@ class Window : public QMainWindow {
     Downloader downloader_;
     QThread worker_;
     Engine *engine_ = nullptr;
-    QTimer ticker_, deadline_, expiry_, meterDeadline_;
+    QTimer ticker_, deadline_, expiry_, meterDeadline_, shortcutTestDeadline_;
     QElapsedTimer elapsed_;
     QSystemTrayIcon tray_;
     QProcess overlay_;
     float recentPeak_ = 0;
     bool overlayFailed_ = false;
+    bool shortcutTestActive_ = false, shortcutTestPressed_ = false;
     QSqlDatabase history_;
     bool headless_ = false;
     bool busy_ = false, ready_ = false, internal_ = false, timedOut_ = false, meter_ = false,
@@ -83,10 +85,12 @@ class Window : public QMainWindow {
     QJsonObject jobDictionary_;
     std::shared_ptr<std::atomic_bool> cancelled_;
     QLabel *status_ = nullptr, *message_ = nullptr, *clock_ = nullptr, *pendingLabel_ = nullptr,
-           *diagnostics_ = nullptr, *languageLabel_ = nullptr, *modelHint_ = nullptr;
+           *diagnostics_ = nullptr, *languageLabel_ = nullptr, *modelHint_ = nullptr,
+           *triggerState_ = nullptr, *shortcutTestState_ = nullptr;
     QPushButton *hold_ = nullptr, *pause_ = nullptr, *languages_ = nullptr, *modelLanguages_ = nullptr,
                 *copyPending_ = nullptr, *discardPending_ = nullptr, *activate_ = nullptr, *import_ = nullptr,
-                *recommendedDownload_ = nullptr, *removeModel_ = nullptr;
+                *recommendedDownload_ = nullptr, *removeModel_ = nullptr, *triggerLink_ = nullptr,
+                *bindShortcut_ = nullptr, *testShortcut_ = nullptr;
     QTextEdit *test_ = nullptr;
     QFrame *pendingFrame_ = nullptr;
     QStackedWidget *pages_ = nullptr;

@@ -1,0 +1,212 @@
+#include "platform/linux/portal.h"
+#include <QCoreApplication>
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMetaType>
+#include <QDBusVariant>
+#include <QDBusVirtualObject>
+#include <QElapsedTimer>
+#include <QProcess>
+#include <QThread>
+#include <QTimer>
+#include <functional>
+#include <iostream>
+
+namespace {
+const QString service = "org.freedesktop.portal.Desktop";
+const QString root = "/org/freedesktop/portal/desktop";
+const QString iface = "org.freedesktop.portal.GlobalShortcuts";
+const QString control = "org.example.PortalTest";
+} // namespace
+struct TestShortcut {
+    QString id;
+    QVariantMap properties;
+};
+Q_DECLARE_METATYPE(TestShortcut)
+QDBusArgument &operator<<(QDBusArgument &argument, const TestShortcut &shortcut) {
+    argument.beginStructure();
+    argument << shortcut.id << shortcut.properties;
+    argument.endStructure();
+    return argument;
+}
+const QDBusArgument &operator>>(const QDBusArgument &argument, TestShortcut &shortcut) {
+    argument.beginStructure();
+    argument >> shortcut.id >> shortcut.properties;
+    argument.endStructure();
+    return argument;
+}
+
+class FakePortal : public QDBusVirtualObject {
+  public:
+    QString introspect(const QString &path) const override {
+        if (path != root)
+            return {};
+        return R"xml(<interface name="org.freedesktop.portal.GlobalShortcuts">
+          <property name="version" type="u" access="read"/>
+          <method name="CreateSession"><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
+          <method name="ListShortcuts"><arg type="o" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
+          <method name="BindShortcuts"><arg type="o" direction="in"/><arg type="a(sa{sv})" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
+        </interface>)xml";
+    }
+    bool handleMessage(const QDBusMessage &message, const QDBusConnection &bus) override {
+        const auto method = message.member();
+        if (message.interface() == "org.freedesktop.DBus.Properties" && method == "Get") {
+            bus.send(message.createReply(QVariant::fromValue(QDBusVariant(uint(1)))));
+            return true;
+        }
+        if (message.interface() == "org.freedesktop.portal.Session" && method == "Close") {
+            session_.clear();
+            bus.send(message.createReply());
+            return true;
+        }
+        if (message.interface() == control) {
+            if (method == "Assign") {
+                dictation_ = "Ins";
+                confirmation_ = "F14";
+                signal(bus, "ShortcutsChanged",
+                       {QVariant::fromValue(QDBusObjectPath(session_)), shortcuts()});
+            } else if (method == "Press" || method == "Release") {
+                const auto action = message.arguments().value(0).toString();
+                signal(bus, method == "Press" ? "Activated" : "Deactivated",
+                       {QVariant::fromValue(QDBusObjectPath(session_)), action,
+                        QVariant::fromValue(qulonglong(1)), QVariantMap{}});
+            } else if (method == "Counts") {
+                bus.send(message.createReply({created_, bound_, validToken_}));
+                return true;
+            }
+            bus.send(message.createReply());
+            return true;
+        }
+        if (message.interface() != iface)
+            return false;
+        const auto options = qdbus_cast<QVariantMap>(message.arguments().last());
+        auto sender = message.service();
+        sender.remove(0, 1);
+        sender.replace('.', '_');
+        const auto requestPath = root + "/request/" + sender + "/" + options.value("handle_token").toString();
+        QVariantMap result;
+        if (method == "CreateSession") {
+            const auto stable = options.value("session_handle_token").toString();
+            validToken_ = validToken_ && stable == "pushtodictate_global_shortcuts" && session_.isEmpty();
+            session_ = root + "/session/" + sender + "/" + stable;
+            ++created_;
+            result["session_handle"] = session_;
+        } else if (method == "BindShortcuts") {
+            ++bound_;
+            hasActions_ = true;
+            result["shortcuts"] = shortcuts();
+        } else if (method == "ListShortcuts") {
+            result["shortcuts"] = shortcuts();
+        } else
+            return false;
+        bus.send(message.createReply(QVariant::fromValue(QDBusObjectPath(requestPath))));
+        QTimer::singleShot(0, this, [bus, requestPath, result] {
+            auto response =
+                QDBusMessage::createSignal(requestPath, "org.freedesktop.portal.Request", "Response");
+            response.setArguments({uint(0), result});
+            bus.send(response);
+        });
+        return true;
+    }
+
+  private:
+    QVariant shortcuts() const {
+        QList<TestShortcut> actions;
+        if (hasActions_)
+            actions = {{"dictate", {{"trigger_description", dictation_}}},
+                       {"confirm", {{"trigger_description", confirmation_}}}};
+        return QVariant::fromValue(actions);
+    }
+    void signal(const QDBusConnection &bus, const QString &name, const QVariantList &args) {
+        auto event = QDBusMessage::createSignal(root, iface, name);
+        event.setArguments(args);
+        bus.send(event);
+    }
+    QString session_, dictation_, confirmation_;
+    bool hasActions_ = false, validToken_ = true;
+    int created_ = 0, bound_ = 0;
+};
+namespace {
+bool until(const std::function<bool()> &condition) {
+    QElapsedTimer elapsed;
+    elapsed.start();
+    while (elapsed.elapsed() < 5000) {
+        QCoreApplication::processEvents();
+        if (condition())
+            return true;
+        QThread::msleep(5);
+    }
+    return false;
+}
+QDBusMessage call(const QString &method, const QVariantList &args = {}) {
+    auto message = QDBusMessage::createMethodCall(service, root, control, method);
+    message.setArguments(args);
+    return QDBusConnection::sessionBus().call(message, QDBus::Block, 1000);
+}
+bool counts(int created, int bound) {
+    const auto args = call("Counts").arguments();
+    return args.size() == 3 && args[0].toInt() == created && args[1].toInt() == bound && args[2].toBool();
+}
+} // namespace
+#define CHECK(x)                                                                                             \
+    do {                                                                                                     \
+        if (!(x)) {                                                                                          \
+            std::cerr << "Line " << __LINE__ << ": " << #x << '\n';                                          \
+            return 1;                                                                                        \
+        }                                                                                                    \
+    } while (false)
+int main(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    qDBusRegisterMetaType<TestShortcut>();
+    qDBusRegisterMetaType<QList<TestShortcut>>();
+    if (app.arguments().contains("--fake-portal")) {
+        auto bus = QDBusConnection::sessionBus();
+        FakePortal backend;
+        if (!bus.registerService(service) ||
+            !bus.registerVirtualObject(root, &backend, QDBusConnection::SubPath))
+            return 1;
+        std::cout << "ready" << std::endl;
+        return app.exec();
+    }
+    qputenv("XDG_CURRENT_DESKTOP", "KDE");
+    QProcess backend;
+    backend.start(app.applicationFilePath(), {"--fake-portal"});
+    CHECK(backend.waitForReadyRead(5000));
+    CHECK(backend.readAllStandardOutput().contains("ready"));
+    ptd::Portal portal;
+    int pressed = 0, released = 0, confirmed = 0, lost = 0;
+    QObject::connect(&portal, &ptd::Portal::pressed, [&] { ++pressed; });
+    QObject::connect(&portal, &ptd::Portal::released, [&] { ++released; });
+    QObject::connect(&portal, &ptd::Portal::confirmReleased, [&] { ++confirmed; });
+    QObject::connect(&portal, &ptd::Portal::lost, [&] { ++lost; });
+    portal.bind();
+    CHECK(until([&] { return !portal.pending(); }));
+    CHECK(counts(2, 1));    // First KDE registration reattaches once to its newly created component.
+    CHECK(!portal.bound()); // KDE initially returns action names, but no assigned key.
+    call("Assign");
+    CHECK(until([&] { return portal.bound() && portal.dictationShortcut() == "Ins"; }));
+    call("Press", {"dictate"});
+    call("Press", {"dictate"});
+    call("Release", {"dictate"});
+    call("Release", {"dictate"});
+    CHECK(until([&] { return pressed == 1 && released == 1; }));
+    call("Release", {"confirm"});
+    call("Press", {"confirm"});
+    call("Release", {"confirm"});
+    CHECK(until([&] { return confirmed == 1; }));
+    // Pause/resume uses one persistent identity and does not display configuration again.
+    portal.close();
+    portal.restore();
+    CHECK(until([&] { return portal.bound() && !portal.pending(); }));
+    CHECK(counts(3, 1));
+    portal.bind();
+    CHECK(until([&] { return portal.bound() && !portal.pending(); }));
+    CHECK(counts(4, 2));
+    call("Press", {"dictate"});
+    CHECK(until([&] { return pressed == 2; }));
+    backend.terminate();
+    backend.waitForFinished(2000);
+    CHECK(until([&] { return lost == 1 && !portal.bound(); }));
+    CHECK(released == 1); // The disappearing service cannot fabricate a release or output.
+    return 0;
+}
