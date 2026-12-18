@@ -3,7 +3,7 @@
 #include <QObject>
 #include <QVariantMap>
 namespace ptd {
-// This adapter is only invoked after a deliberate global confirmation and focus validation.
+// Invoked after an explicit output test or verified focus and user-authorized output mode.
 class OutputPortal : public QObject {
     Q_OBJECT
   public:
@@ -20,6 +20,7 @@ class OutputPortal : public QObject {
   private slots:
     void response(uint code, const QVariantMap &results, const QDBusMessage &message);
     void sessionClosed(const QDBusMessage &message);
+    void serviceOwnerChanged(const QString &name, const QString &oldOwner, const QString &newOwner);
 
   private:
     void request(const QString &method, QVariantList args, QVariantMap options);

@@ -13,7 +13,7 @@
 | Verlauf | nur nach Einwilligung, lokale SQLite-Datei im Anwendungsdatenverzeichnis |
 | Diagnose | begrenzter RAM-Puffer, Export nur manuell |
 
-Bei noch offenem Ergebnis vor neuem Diktat auf möglichen Verlust hinweisen und Verwerfen oder Übernehmen anbieten. Geschützte Ziele nie im Verlauf speichern. Keine Transkripte, Audioinhalte, Tastatureingaben, Fenstertitel oder Clipboard-Inhalte in Logs. Keine Telemetrie. Modellbezug ist die einzige vorgesehene Netzfunktion. Kein Cloud-Fallback.
+Bei einem offenen Vorschauergebnis bleiben weitere Diktate möglich. Weitere zurückgehaltene Texte werden in demselben RAM-Eintrag sichtbar ergänzt, der fünf Minuten nach dem ersten Ergebnis abläuft. Die Vorschau bietet Kopieren und Verwerfen an; ältere Vorschautexte werden nie automatisch mit einem neuen Diktat in ein externes Ziel eingefügt. Geschützte Ziele nie im Verlauf speichern. Keine Transkripte, Audioinhalte, Tastatureingaben, Fenstertitel oder Clipboard-Inhalte in Logs. Keine Telemetrie. Modellbezug ist die einzige vorgesehene Netzfunktion. Kein Cloud-Fallback.
 
 Verlauf nach Aktivierung nur für regulär abgeschlossene Diktate. Felder ID, Zeitpunkt UTC, Text, Sprache, Modell-ID und Dauer. Anzeige in lokaler Zeit. Suche, Kopieren, einzeln löschen und „Alle löschen“ mit Bestätigung. Aufbewahrung 1, 7 oder 30 Tage. Beim Start und täglich bereinigen. Beim Deaktivieren auf vorhandene Daten hinweisen und Löschen anbieten. Klartextspeicherung und möglichen Verlauf des KDE-Zwischenablage-Managers deutlich erklären. Keine Garantie einer forensisch sicheren Löschung.
 

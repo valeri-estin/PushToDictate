@@ -6,6 +6,8 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -214,6 +216,12 @@ Window::Window(bool headless, QWidget *parent)
         notify(tr("Audioeingang unterbrochen oder Pufferlimit erreicht."));
     });
     connect(&portal_, &Portal::pressed, this, [this] {
+        if (outputTestActive_) {
+            outputTestPressed_ = true;
+            outputTestTarget_ = focus_.snapshot();
+            notify(tr("Einfügetest: Taste loslassen."));
+            return;
+        }
         if (shortcutTestActive_) {
             shortcutTestPressed_ = true;
             shortcutTestState_->setText(tr("Taste gedrückt. Jetzt loslassen."));
@@ -222,6 +230,20 @@ Window::Window(bool headless, QWidget *parent)
         begin(false);
     });
     connect(&portal_, &Portal::released, this, [this] {
+        if (outputTestPressed_ || outputTestActive_) {
+            const bool execute = outputTestActive_ && outputTestPressed_;
+            outputTestPressed_ = outputTestActive_ = false;
+            outputTestDeadline_.stop();
+            if (execute) {
+                const auto error = attemptPaste(tr("Diktattest – Grüße aus Köln"), outputTestTarget_);
+                outputTestRequested_ = error.isEmpty();
+                notify(outputTestRequested_ ? tr("Einfügetest angefordert. Prüfe den Editor und bestätige "
+                                                 "anschließend in Textausgabe.")
+                                            : error);
+            }
+            refresh();
+            return;
+        }
         if (shortcutTestActive_ || shortcutTestPressed_) {
             const bool complete = shortcutTestPressed_ && shortcutTestActive_;
             shortcutTestPressed_ = false;
@@ -236,7 +258,18 @@ Window::Window(bool headless, QWidget *parent)
             release();
     });
     connect(&portal_, &Portal::confirmReleased, this, &Window::confirmOutput);
-    connect(&output_, &OutputPortal::status, this, &Window::notify);
+    connect(&output_, &OutputPortal::status, this, [this](const QString &message) {
+        if (!output_.authorized())
+            outputTestRequested_ = false;
+        notify(message);
+        refreshOutput();
+    });
+    outputTestDeadline_.setSingleShot(true);
+    connect(&outputTestDeadline_, &QTimer::timeout, this, [this] {
+        outputTestActive_ = false;
+        notify(tr("Einfügetest abgelaufen. Bitte erneut vorbereiten."));
+        refreshOutput();
+    });
     connect(&portal_, &Portal::connectionChanged, this, &Window::refreshTrigger);
     connect(&portal_, &Portal::assignmentsChanged, this, [this](const QString &dictation, const QString &) {
         auto trigger = settings_.group("trigger");
@@ -270,6 +303,8 @@ Window::Window(bool headless, QWidget *parent)
         cancel();
         shortcutTestActive_ = shortcutTestPressed_ = false;
         shortcutTestDeadline_.stop();
+        outputTestActive_ = outputTestPressed_ = outputTestRequested_ = false;
+        outputTestDeadline_.stop();
         controller_.deviceLost();
         controller_.configure(ready_);
         refresh();
@@ -280,6 +315,8 @@ Window::Window(bool headless, QWidget *parent)
         cancel();
         shortcutTestActive_ = shortcutTestPressed_ = false;
         shortcutTestDeadline_.stop();
+        outputTestActive_ = outputTestPressed_ = outputTestRequested_ = false;
+        outputTestDeadline_.stop();
         controller_.deviceLost();
         controller_.configure(ready_);
         refresh();
@@ -325,6 +362,13 @@ Window::Window(bool headless, QWidget *parent)
         activateModel(id);
     if (!headless_ && settings_.group("trigger").value("kind").toString() == "keyboard")
         portal_.restore();
+    if (!headless_) {
+        const auto mode = settings_.group("output").value("mode").toString();
+        if (mode == "automatic" && focus_.start())
+            output_.authorize();
+        else if (mode == "clipboard")
+            focus_.start();
+    }
 }
 Window::~Window() {
     cancel();
@@ -505,21 +549,32 @@ void Window::setupUi() {
         QApplication::clipboard()->setText(test_->toPlainText());
         notify(tr("Text kopiert."));
     });
-    auto *pendingCard = card(main, tr("Erkannter Text"));
+    auto *pendingCard = card(content, tr("Erkannter Text · Vorschau"));
     pendingFrame_ = qobject_cast<QFrame *>(pendingCard->parentWidget());
-    pendingLabel_ = label(tr("Keine ausstehende Vorschau."));
-    pendingLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    pendingCard->addWidget(pendingLabel_);
+    content->insertWidget(content->indexOf(message_), pendingFrame_);
+    pendingText_ = new QTextEdit;
+    pendingText_->setObjectName("pendingText");
+    pendingText_->setReadOnly(true);
+    pendingText_->setAcceptRichText(false);
+    pendingText_->setFixedHeight(86);
+    pendingCard->addWidget(pendingText_);
+    pendingCard->addWidget(
+        label(tr("Weitere zurückgehaltene Diktate werden ergänzt. Die Vorschau läuft nach fünf Minuten ab."),
+              "muted"));
     auto *pendingActions = new QHBoxLayout;
     copyPending_ = button(tr("Kopieren"), "primary");
     discardPending_ = button(tr("Verwerfen"));
+    discardPending_->setObjectName("discardPending");
     pendingActions->addStretch();
     pendingActions->addWidget(copyPending_);
     pendingActions->addWidget(discardPending_);
     pendingCard->addLayout(pendingActions);
     connect(copyPending_, &QPushButton::clicked, this, [this] {
         if (!pending_.isEmpty()) {
-            QApplication::clipboard()->setText(pending_);
+            if (!copyForOutput(pending_)) {
+                notify(tr("Zwischenablage nicht verfügbar. Text bleibt in der Vorschau."));
+                return;
+            }
             pending_.clear();
             updatePending();
             notify(tr("Text kopiert. Im gewünschten Feld manuell einfügen."));
@@ -832,10 +887,28 @@ void Window::setupUi() {
     feedback->addWidget(
         label(tr("LayerShellQt unter Wayland. Bei fehlender Funktion den Tray nutzen."), "muted"));
     auto *output = card(layouts[6], tr("Einfügen"));
-    output->addWidget(label(
-        tr("Vorschau und bewusstes Kopieren. Optional kann die zweite globale Taste das Einfügen in einem "
-           "zugänglichen, editierbaren Feld anfordern. Die Integration bedarf eines Gerätetests."),
-        "notice"));
+    outputMode_ = new QComboBox;
+    outputMode_->addItem(tr("Vorschau"), "preview");
+    outputMode_->addItem(tr("Nur kopieren"), "clipboard");
+    outputMode_->addItem(tr("Automatisch einfügen"), "automatic");
+    row(output, tr("Ausgabemodus"))->addWidget(outputMode_);
+    connect(outputMode_, &QComboBox::activated, this, [this](int index) {
+        const auto mode = outputMode_->itemData(index).toString();
+        if (mode == "automatic" && settings_.group("output").value("mode").toString() != "automatic") {
+            notify(tr("Bestätige zuerst einen erfolgreichen Einfügetest."));
+        } else if (mode == "clipboard") {
+            if (focus_.start())
+                setOption("output", "mode", mode);
+            else
+                notify(tr("Fokusprüfung nicht verfügbar. Vorschau bleibt aktiv."));
+        } else
+            setOption("output", "mode", mode);
+        refreshOutput();
+    });
+    output->addWidget(label(tr("Automatische Ausgabe prüft das Eingabefeld beim Start und vor dem Einfügen. "
+                               "Bei unklarem oder geändertem Fokus bleibt das Ergebnis in der Vorschau. "
+                               "Kopieren kann im KDE-Zwischenablageverlauf sichtbar bleiben."),
+                            "notice"));
     auto *grantOutput = button(tr("Tastatursimulation freigeben"));
     output->addWidget(grantOutput);
     connect(grantOutput, &QPushButton::clicked, this, [this] {
@@ -843,29 +916,51 @@ void Window::setupUi() {
             notify(tr("Fokusprüfung nicht verfügbar. Verwende Kopieren."));
             return;
         }
+        outputTestRequested_ = false;
         output_.authorize();
+        refreshOutput();
     });
     auto *revokeOutput = button(tr("Freigabe zurückziehen"));
     output->addWidget(revokeOutput);
     connect(revokeOutput, &QPushButton::clicked, this, [this] {
+        outputTestActive_ = outputTestRequested_ = false;
+        outputTestDeadline_.stop();
         output_.close();
+        setOption("output", "mode", "preview");
         notify(tr("Textausgabe-Freigabe zurückgezogen."));
+        refreshOutput();
     });
-    auto *externalTest = button(tr("Einfügetest vorbereiten"), "primary");
-    output->addWidget(externalTest);
-    connect(externalTest, &QPushButton::clicked, this, [this] {
-        if (controller_.active() || busy_ || !pending_.isEmpty())
+    prepareOutputTest_ = button(tr("Einfügetest vorbereiten"), "primary");
+    output->addWidget(prepareOutputTest_);
+    connect(prepareOutputTest_, &QPushButton::clicked, this, [this] {
+        if (!output_.authorized() || !portal_.bound() || controller_.active() || busy_)
             return;
-        pending_ = tr("Diktattest – Grüße aus Köln");
-        expiry_.start(300000);
-        updatePending();
-        notify(tr("Wechsle in einen leeren Editor und lasse die zweite globale Taste los."));
+        outputTestActive_ = true;
+        outputTestPressed_ = outputTestRequested_ = false;
+        outputTestDeadline_.start(30000);
+        notify(tr("Wechsle innerhalb von 30 Sekunden in ein leeres externes Textfeld. Halte die Diktattaste "
+                  "kurz und lasse sie los. Es wird kein Mikrofon geöffnet."));
+        refreshOutput();
     });
-    auto *testOutput = button(tr("Unicode-Testtext kopieren"), "primary");
+    enableAutomatic_ = button(tr("Test erfolgreich · automatisch einfügen aktivieren"), "primary");
+    output->addWidget(enableAutomatic_);
+    connect(enableAutomatic_, &QPushButton::clicked, this, [this] {
+        if (outputTestRequested_ && output_.authorized()) {
+            if (setOption("output", "mode", "automatic")) {
+                outputTestRequested_ = false;
+                notify(tr("Automatisches Einfügen aktiviert. Bitte das gewünschte Eingabefeld fokussieren "
+                          "und diktieren."));
+            }
+            refreshOutput();
+        }
+    });
+    auto *testOutput = button(tr("Unicode-Testtext kopieren"));
     output->addWidget(testOutput);
     connect(testOutput, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText(tr("Diktattest – Grüße aus Köln"));
-        notify(tr("Füge den Testtext manuell in einem leeren externen Editor ein."));
+        if (copyForOutput(tr("Diktattest – Grüße aus Köln")))
+            notify(tr("Füge den Testtext manuell in einem leeren externen Editor ein."));
+        else
+            notify(tr("Zwischenablage nicht verfügbar."));
     });
     auto *general = card(layouts[7], tr("Desktop"));
     auto *close = new QCheckBox(tr("Beim Schließen im Systembereich behalten"));
@@ -1007,23 +1102,28 @@ void Window::refresh() {
                                              : tr("Zum Diktieren halten"));
     if (!active)
         hold_->setEnabled((internal_ && controller_.held()) ||
-                          (ready_ && !busy_ && !meter_ && state != State::Paused && pending_.isEmpty()));
+                          (ready_ && !busy_ && !meter_ && state != State::Paused));
     for (QWidget *control : QList<QWidget *>{languages_, modelLanguages_, import_, microphones_})
         control->setEnabled(!active && !busy_ && !meter_);
     for (int i = 2; i < pages_->count() - 1; ++i)
         pages_->widget(i)->setEnabled(!active && !busy_ && !meter_);
     refreshModelControls();
     refreshTrigger();
+    refreshOutput();
     const auto language = displayLanguage(settings_.group("speech"));
     languages_->setText(language + " ▾");
     modelLanguages_->setText(language + " ▾");
     diagnostics_->setText(
         tr("Sitzung: %1\nQt: %2\nGlobalShortcuts: %3\nGlobale Bindung: %4\nAusgabe: "
-           "Vorschau / manuell kopieren\nBackend: CPU\nModell: %5")
+           "%5\nBackend: CPU\nModell: %6")
             .arg(QString::fromUtf8(qgetenv("XDG_SESSION_TYPE")), QString::fromLatin1(qVersion()),
                  headless_ ? tr("Geräteprüfung im Headless-Test deaktiviert")
                            : (portal_.available() ? tr("verfügbar") : tr("nicht verfügbar")),
                  portal_.bound() ? portal_.dictationShortcut() : tr("unbelegt"),
+                 outputMode_
+                     ? outputMode_->currentText() + (output_.authorized() ? tr(" · Portal freigegeben")
+                                                                          : tr(" · ohne Tastatursimulation"))
+                     : tr("Vorschau"),
                  activeModel_.isEmpty() ? tr("keines") : activeModel_.left(12)));
 }
 void Window::refreshTrigger() {
@@ -1081,12 +1181,14 @@ QAudioDevice Window::device() const {
     return {};
 }
 void Window::begin(bool internal) {
-    if (!internal && focus_.snapshot().kind == FocusKind::Protected) {
+    const bool ownTestField = internal || (isActiveWindow() && isVisible() && pages_->currentIndex() == 0);
+    const auto target = ownTestField ? FocusSnapshot{} : focus_.snapshot();
+    if (!ownTestField && target.kind == FocusKind::Protected) {
         notify(tr("Geschütztes Eingabefeld. Aufnahme verworfen."));
         return;
     }
-    if (busy_ || meter_ || !pending_.isEmpty()) {
-        notify(tr("Beschäftigt oder Vorschau noch offen."));
+    if (busy_ || controller_.active() || meter_ || outputTestActive_) {
+        notify(tr("Beschäftigt."));
         return;
     }
     if (!ready_) {
@@ -1100,6 +1202,8 @@ void Window::begin(bool internal) {
     if (controller_.held())
         return;
     internal_ = internal;
+    outputToTestField_ = ownTestField;
+    jobTarget_ = target;
     auto id = controller_.press();
     if (!id)
         return;
@@ -1142,45 +1246,63 @@ void Window::release(bool timedOut) {
     if (settings_.group("feedback").value("overlay").toBool())
         overlayMessage("processing\n");
     refresh();
-    QMetaObject::invokeMethod(
-        engine_, [this, id, audio = std::move(audio), config, cancellation, duration]() mutable {
-            auto result = engine_->transcribe(audio, config, cancellation);
-            audio.bytes.fill('\0');
-            QMetaObject::invokeMethod(this, [this, id, result = std::move(result), duration] {
-                busy_ = false;
-                overlayMessage("hide\n");
-                if (!controller_.result(id)) {
-                    refresh();
-                    return;
-                }
-                if (!result.error.isEmpty())
-                    notify(result.error);
-                else if (result.text.isEmpty())
-                    notify(tr("Keine Sprache erkannt."));
-                else if (!internal_ && focus_.snapshot().kind == FocusKind::Protected) {
-                    notify(tr("Geschütztes Eingabefeld. Ergebnis verworfen."));
+    QMetaObject::invokeMethod(engine_, [this, id, audio = std::move(audio), config, cancellation,
+                                        duration]() mutable {
+        auto result = engine_->transcribe(audio, config, cancellation);
+        audio.bytes.fill('\0');
+        QMetaObject::invokeMethod(this, [this, id, result = std::move(result), duration] {
+            busy_ = false;
+            overlayMessage("hide\n");
+            if (!controller_.result(id)) {
+                refresh();
+                return;
+            }
+            if (!result.error.isEmpty())
+                notify(result.error);
+            else if (result.text.isEmpty())
+                notify(tr("Keine Sprache erkannt."));
+            else if (!outputToTestField_ && focus_.snapshot().kind == FocusKind::Protected) {
+                notify(tr("Geschütztes Eingabefeld. Ergebnis verworfen."));
+            } else {
+                auto transformed = result;
+                transformed.text = applyDictionary(result.text);
+                lastLanguage_ = result.language;
+                languageLabel_->setText(
+                    tr("Sprache: %1 · %2 s").arg(result.language).arg(duration / 1000.0, 0, 'f', 1));
+                if (outputToTestField_ && !timedOut_ && !result.uncertain) {
+                    if (!test_->toPlainText().isEmpty() && test_->textCursor().atEnd() &&
+                        !test_->toPlainText().back().isSpace())
+                        test_->insertPlainText(" ");
+                    test_->insertPlainText(transformed.text);
+                    saveHistory(transformed);
+                    notify(tr("Diktat im internen Testfeld übernommen."));
                 } else {
-                    auto transformed = result;
-                    transformed.text = applyDictionary(result.text);
-                    lastLanguage_ = result.language;
-                    languageLabel_->setText(
-                        tr("Sprache: %1 · %2 s").arg(result.language).arg(duration / 1000.0, 0, 'f', 1));
-                    if (internal_ && !timedOut_ && !result.uncertain) {
-                        test_->insertPlainText(transformed.text);
-                        saveHistory(transformed);
-                        notify(tr("Diktat im internen Testfeld übernommen."));
-                    } else {
-                        pending_ = transformed.text;
-                        expiry_.start(300000);
-                        updatePending();
-                        notify(result.uncertain ? tr("Sprache prüfen. Text zur Vorschau zurückgehalten.")
-                                                : tr("Text zur manuellen Übernahme bereit."));
+                    const auto mode = settings_.group("output").value("mode").toString();
+                    QString reason;
+                    if (!outputToTestField_ && !timedOut_ && !result.uncertain && mode == "automatic") {
+                        reason = attemptPaste(transformed.text, jobTarget_);
+                        if (reason.isEmpty())
+                            notify(tr("Einfügen angefordert. Bereit für das nächste Diktat."));
+                    } else if (!outputToTestField_ && !timedOut_ && !result.uncertain &&
+                               mode == "clipboard" && jobTarget_.kind == FocusKind::Editable &&
+                               focus_.unchanged(jobTarget_)) {
+                        if (copyForOutput(transformed.text))
+                            notify(tr("Text kopiert. Bereit für das nächste Diktat."));
+                        else
+                            reason = tr("Zwischenablage nicht verfügbar. Text in Vorschau.");
+                    } else
+                        reason = result.uncertain ? tr("Sprache prüfen. Text zur Vorschau zurückgehalten.")
+                                                  : tr("Text in Vorschau. Weitere Diktate bleiben möglich.");
+                    if (!reason.isEmpty()) {
+                        queuePreview(transformed.text);
+                        notify(reason);
                     }
                 }
-                controller_.finish(id);
-                refresh();
-            });
+            }
+            controller_.finish(id);
+            refresh();
         });
+    });
 }
 void Window::cancel() {
     overlayMessage("hide\n");
@@ -1201,10 +1323,14 @@ void Window::togglePause() {
             portal_.restore();
         else
             notify(tr("Fortgesetzt. Globale Taste bei Bedarf erneut freigeben."));
+        if (!headless_ && settings_.group("output").value("mode").toString() == "automatic" && focus_.start())
+            output_.authorize();
     } else {
         cancel();
         shortcutTestActive_ = shortcutTestPressed_ = false;
         shortcutTestDeadline_.stop();
+        outputTestActive_ = outputTestPressed_ = outputTestRequested_ = false;
+        outputTestDeadline_.stop();
         portal_.close();
         output_.close();
         focus_.invalidate();
@@ -1426,13 +1552,42 @@ void Window::importModel() {
         });
     });
 }
+bool Window::copyForOutput(const QString &text) {
+    auto *clipboard = QApplication::clipboard();
+    clipboard->setText(text);
+    if (clipboard->ownsClipboard())
+        return true;
+    // On Plasma Wayland, a background client may not own the clipboard. Klipper is the running desktop's
+    // clipboard manager.
+    if (!qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive))
+        return false;
+    const auto bus = QDBusConnection::sessionBus();
+    auto set = QDBusMessage::createMethodCall("org.kde.klipper", "/klipper", "org.kde.klipper.klipper",
+                                              "setClipboardContents");
+    set.setArguments({text});
+    if (bus.call(set, QDBus::Block, 1000).type() == QDBusMessage::ErrorMessage)
+        return false;
+    const auto get = QDBusMessage::createMethodCall("org.kde.klipper", "/klipper", "org.kde.klipper.klipper",
+                                                    "getClipboardContents");
+    const auto reply = bus.call(get, QDBus::Block, 1000);
+    return reply.type() == QDBusMessage::ReplyMessage && reply.arguments().size() == 1 &&
+           reply.arguments().first().toString() == text;
+}
+QString Window::attemptPaste(const QString &text, const FocusSnapshot &target) {
+    if (!output_.authorized())
+        return tr("Tastatursimulation nicht freigegeben. Text in Vorschau.");
+    if (!focus_.unchanged(target) || QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier)
+        return tr("Eingabefeld oder Tastenzustand nicht sicher bestätigt. Text in Vorschau.");
+    if (!copyForOutput(text) || !focus_.unchanged(target) ||
+        QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier)
+        return tr("Zwischenablage oder Fokus unklar. Kein Einfügen ausgelöst.");
+    if (!output_.requestPaste())
+        return tr("Einfügeanforderung unklar. Prüfe das Zielfeld vor einer manuellen Wiederholung.");
+    return {};
+}
 void Window::confirmOutput() {
     if (pending_.isEmpty() || busy_ || controller_.active())
         return;
-    if (!output_.authorized()) {
-        notify(tr("Tastatursimulation nicht freigegeben. Text bleibt in der Vorschau."));
-        return;
-    }
     const auto target = focus_.snapshot();
     if (target.kind == FocusKind::Protected) {
         pending_.clear();
@@ -1440,31 +1595,47 @@ void Window::confirmOutput() {
         notify(tr("Geschütztes Ziel. Ergebnis verworfen."));
         return;
     }
-    if (target.kind != FocusKind::Editable || QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier) {
-        notify(tr("Ziel oder Tastenzustand nicht bestätigt. Bitte manuell kopieren."));
+    const auto error = attemptPaste(pending_, target);
+    if (!error.isEmpty()) {
+        notify(error);
         return;
     }
-    QApplication::clipboard()->setText(pending_);
-    if (!QApplication::clipboard()->ownsClipboard() || !focus_.unchanged(target)) {
-        notify(tr("Zwischenablage oder Fokus unklar. Kein Einfügen ausgelöst."));
-        return;
-    }
-    const bool sent = output_.requestPaste();
     pending_.clear();
     updatePending();
-    notify(sent ? tr("Einfügen angefordert. Übernahme im Zielfeld prüfen.")
-                : tr("Ausgang der Einfügeanforderung unbekannt. Keine Wiederholung."));
+    notify(tr("Einfügen angefordert. Übernahme im Zielfeld prüfen."));
+}
+void Window::queuePreview(const QString &text) {
+    if (text.isEmpty())
+        return;
+    if (pending_.isEmpty()) {
+        pending_ = text;
+        expiry_.start(300000);
+    } else
+        pending_ += "\n" + text;
+    updatePending();
 }
 void Window::updatePending() {
     if (pendingFrame_)
         pendingFrame_->setVisible(!pending_.isEmpty());
-    pendingLabel_->setText(pending_.isEmpty() ? tr("Keine ausstehende Vorschau.") : pending_);
+    pendingText_->setPlainText(pending_);
     copyPending_->setEnabled(!pending_.isEmpty());
     discardPending_->setEnabled(!pending_.isEmpty());
     if (pending_.isEmpty())
         expiry_.stop();
     if (hold_)
         refresh();
+}
+void Window::refreshOutput() {
+    if (!outputMode_ || !enableAutomatic_ || !prepareOutputTest_)
+        return;
+    QSignalBlocker blocker(outputMode_);
+    outputMode_->setCurrentIndex(
+        std::max(0, outputMode_->findData(settings_.group("output").value("mode").toString())));
+    const bool editable = !busy_ && !controller_.active() && !meter_ && controller_.state() != State::Paused;
+    outputMode_->setEnabled(editable && !outputTestActive_);
+    prepareOutputTest_->setEnabled(editable && output_.authorized() && portal_.bound() &&
+                                   !outputTestActive_ && !outputTestPressed_);
+    enableAutomatic_->setEnabled(editable && output_.authorized() && outputTestRequested_);
 }
 QString Window::applyDictionary(const QString &text) const {
     return jobDictionary_.value("enabled").toBool()

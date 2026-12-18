@@ -14,6 +14,7 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QStandardPaths>
+#include <QTextEdit>
 #include <QTextStream>
 #include <QTimer>
 #include <QTranslator>
@@ -94,9 +95,42 @@ int main(int argc, char **argv) {
                                  models->isEnabled() == installed && activate->isEnabled() == installed &&
                                  (!models->currentData().toString().isEmpty()) == installed &&
                                  recommended->isHidden() == installed && progress->isHidden();
-            if (!correct)
+            if (!correct) {
                 qWarning("Unexpected model selection or download controls");
-            app.exit(correct ? 0 : 1);
+                app.exit(1);
+                return;
+            }
+            // Exercise the real preview UI twice. A retained result must not disable the next recording.
+            auto *preview = window.findChild<QTextEdit *>("pendingText");
+            auto *discard = window.findChild<QPushButton *>("discardPending");
+            auto *hold = window.findChild<QPushButton *>("hold");
+            auto verifyPreview = [&, preview, discard, hold, installed] {
+                if (!preview || !discard || !hold) {
+                    app.exit(1);
+                    return;
+                }
+                const bool first = QMetaObject::invokeMethod(&window, "queuePreview", Qt::DirectConnection,
+                                                             Q_ARG(QString, QString("Erstes Diktat")));
+                const bool second = QMetaObject::invokeMethod(&window, "queuePreview", Qt::DirectConnection,
+                                                              Q_ARG(QString, QString("Zweites Diktat")));
+                const bool visible =
+                    preview->isVisible() && preview->toPlainText() == "Erstes Diktat\nZweites Diktat";
+                const bool canRecord = hold->isEnabled() == installed;
+                discard->click();
+                app.exit(first && second && visible && canRecord && !preview->isVisible() ? 0 : 1);
+            };
+            if (installed) {
+                activate->click();
+                auto *poll = new QTimer(&app);
+                QObject::connect(poll, &QTimer::timeout, &app, [poll, hold, verifyPreview] {
+                    if (hold && hold->isEnabled()) {
+                        poll->stop();
+                        verifyPreview();
+                    }
+                });
+                poll->start(40);
+            } else
+                verifyPreview();
         });
     }
     const auto screenshot = app.arguments().indexOf("--screenshot");

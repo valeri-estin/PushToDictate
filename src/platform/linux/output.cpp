@@ -20,6 +20,8 @@ OutputPortal::OutputPortal(QObject *parent) : QObject(parent) {
                 SLOT(response(uint, QVariantMap, QDBusMessage)));
     bus.connect(service, QString(), "org.freedesktop.portal.Session", "Closed", this,
                 SLOT(sessionClosed(QDBusMessage)));
+    bus.connect("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged",
+                QStringList{service}, "sss", this, SLOT(serviceOwnerChanged(QString, QString, QString)));
 }
 OutputPortal::~OutputPortal() {
     close();
@@ -85,7 +87,7 @@ void OutputPortal::response(uint code, const QVariantMap &results, const QDBusMe
         authorized_ = true;
         step_ = Step::Ready;
         emit status(
-            tr("Tastatursimulation freigegeben. Teste die zweite globale Taste in einem leeren Editor."));
+            tr("Tastatursimulation freigegeben. Bereite den Einfügetest in einem leeren Editor vor."));
     }
 }
 void OutputPortal::close() {
@@ -108,18 +110,31 @@ void OutputPortal::sessionClosed(const QDBusMessage &message) {
         emit status(tr("Textausgabe-Freigabe verloren."));
     }
 }
+void OutputPortal::serviceOwnerChanged(const QString &name, const QString &oldOwner,
+                                       const QString &newOwner) {
+    if (name != service || oldOwner.isEmpty() || oldOwner == newOwner || step_ == Step::Idle)
+        return;
+    expectedRequest_.clear();
+    session_.clear();
+    close();
+    emit status(tr("Textausgabe-Freigabe verloren."));
+}
 bool OutputPortal::requestPaste() {
     if (!authorized_ || session_.isEmpty())
         return false;
     const auto bus = QDBusConnection::sessionBus();
     const auto session = QVariant::fromValue(QDBusObjectPath(session_));
-    bool sent = true;
-    // One fixed shortcut, no Enter, no user-controlled keycodes or text commands.
-    for (const auto [key, state] : {std::pair<int, uint>{0xffe3, 1}, {0x76, 1}, {0x76, 0}, {0xffe3, 0}}) {
+    auto key = [&](int keysym, uint state) {
         auto message = QDBusMessage::createMethodCall(service, object, iface, "NotifyKeyboardKeysym");
-        message.setArguments({session, QVariantMap{}, key, state});
-        sent = bus.send(message) && sent;
-    }
-    return sent;
+        message.setArguments({session, QVariantMap{}, keysym, state});
+        return bus.call(message, QDBus::Block, 1000).type() == QDBusMessage::ReplyMessage;
+    };
+    // Only the fixed paste shortcut. Always release any potentially pressed keys, including on an uncertain
+    // reply.
+    const bool ctrl = key(0xffe3, 1);
+    const bool v = ctrl && key(0x76, 1);
+    const bool vReleased = ctrl ? key(0x76, 0) : true;
+    const bool ctrlReleased = key(0xffe3, 0);
+    return ctrl && v && vReleased && ctrlReleased;
 }
 } // namespace ptd

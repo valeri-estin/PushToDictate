@@ -57,6 +57,10 @@ class Window : public QMainWindow {
     SpeechOptions options() const;
     QAudioDevice device() const;
     void updatePending();
+    Q_SLOT void queuePreview(const QString &text);
+    bool copyForOutput(const QString &text);
+    QString attemptPaste(const QString &text, const FocusSnapshot &target);
+    void refreshOutput();
     void overlayMessage(const QByteArray &message);
     void confirmOutput();
     void refreshTrigger();
@@ -70,13 +74,16 @@ class Window : public QMainWindow {
     Downloader downloader_;
     QThread worker_;
     Engine *engine_ = nullptr;
-    QTimer ticker_, deadline_, expiry_, meterDeadline_, shortcutTestDeadline_;
+    QTimer ticker_, deadline_, expiry_, meterDeadline_, shortcutTestDeadline_, outputTestDeadline_;
     QElapsedTimer elapsed_;
     QSystemTrayIcon tray_;
     QProcess overlay_;
     float recentPeak_ = 0;
     bool overlayFailed_ = false;
     bool shortcutTestActive_ = false, shortcutTestPressed_ = false;
+    bool outputTestActive_ = false, outputTestPressed_ = false, outputTestRequested_ = false;
+    bool outputToTestField_ = false;
+    FocusSnapshot jobTarget_, outputTestTarget_;
     QSqlDatabase history_;
     bool headless_ = false;
     bool busy_ = false, ready_ = false, internal_ = false, timedOut_ = false, meter_ = false,
@@ -84,17 +91,18 @@ class Window : public QMainWindow {
     QString activeModel_, pending_, lastLanguage_;
     QJsonObject jobDictionary_;
     std::shared_ptr<std::atomic_bool> cancelled_;
-    QLabel *status_ = nullptr, *message_ = nullptr, *clock_ = nullptr, *pendingLabel_ = nullptr,
-           *diagnostics_ = nullptr, *languageLabel_ = nullptr, *modelHint_ = nullptr,
-           *triggerState_ = nullptr, *shortcutTestState_ = nullptr;
+    QLabel *status_ = nullptr, *message_ = nullptr, *clock_ = nullptr, *diagnostics_ = nullptr,
+           *languageLabel_ = nullptr, *modelHint_ = nullptr, *triggerState_ = nullptr,
+           *shortcutTestState_ = nullptr;
     QPushButton *hold_ = nullptr, *pause_ = nullptr, *languages_ = nullptr, *modelLanguages_ = nullptr,
                 *copyPending_ = nullptr, *discardPending_ = nullptr, *activate_ = nullptr, *import_ = nullptr,
                 *recommendedDownload_ = nullptr, *removeModel_ = nullptr, *triggerLink_ = nullptr,
-                *bindShortcut_ = nullptr, *testShortcut_ = nullptr;
-    QTextEdit *test_ = nullptr;
+                *bindShortcut_ = nullptr, *testShortcut_ = nullptr, *enableAutomatic_ = nullptr,
+                *prepareOutputTest_ = nullptr;
+    QTextEdit *test_ = nullptr, *pendingText_ = nullptr;
     QFrame *pendingFrame_ = nullptr;
     QStackedWidget *pages_ = nullptr;
-    QComboBox *models_ = nullptr, *quickModels_ = nullptr, *microphones_ = nullptr;
+    QComboBox *models_ = nullptr, *quickModels_ = nullptr, *microphones_ = nullptr, *outputMode_ = nullptr;
     QProgressBar *meterBar_ = nullptr;
     QListWidget *historyList_ = nullptr;
     Wave *wave_ = nullptr;

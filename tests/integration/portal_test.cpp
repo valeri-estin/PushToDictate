@@ -1,3 +1,4 @@
+#include "platform/linux/output.h"
 #include "platform/linux/portal.h"
 #include <QCoreApplication>
 #include <QDBusArgument>
@@ -46,6 +47,11 @@ class FakePortal : public QDBusVirtualObject {
           <method name="CreateSession"><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
           <method name="ListShortcuts"><arg type="o" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
           <method name="BindShortcuts"><arg type="o" direction="in"/><arg type="a(sa{sv})" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
+        </interface><interface name="org.freedesktop.portal.RemoteDesktop">
+          <method name="CreateSession"><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
+          <method name="SelectDevices"><arg type="o" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
+          <method name="Start"><arg type="o" direction="in"/><arg type="s" direction="in"/><arg type="a{sv}" direction="in"/><arg type="o" direction="out"/></method>
+          <method name="NotifyKeyboardKeysym"><arg type="o" direction="in"/><arg type="a{sv}" direction="in"/><arg type="i" direction="in"/><arg type="u" direction="in"/></method>
         </interface>)xml";
     }
     bool handleMessage(const QDBusMessage &message, const QDBusConnection &bus) override {
@@ -55,7 +61,10 @@ class FakePortal : public QDBusVirtualObject {
             return true;
         }
         if (message.interface() == "org.freedesktop.portal.Session" && method == "Close") {
-            session_.clear();
+            if (message.path() == session_)
+                session_.clear();
+            if (message.path() == outputSession_)
+                outputSession_.clear();
             bus.send(message.createReply());
             return true;
         }
@@ -70,6 +79,9 @@ class FakePortal : public QDBusVirtualObject {
                 signal(bus, method == "Press" ? "Activated" : "Deactivated",
                        {QVariant::fromValue(QDBusObjectPath(session_)), action,
                         QVariant::fromValue(qulonglong(1)), QVariantMap{}});
+            } else if (method == "Keys") {
+                bus.send(message.createReply(QVariant(keys_)));
+                return true;
             } else if (method == "Counts") {
                 bus.send(message.createReply({created_, bound_, validToken_}));
                 return true;
@@ -77,15 +89,34 @@ class FakePortal : public QDBusVirtualObject {
             bus.send(message.createReply());
             return true;
         }
-        if (message.interface() != iface)
+        const bool remote = message.interface() == "org.freedesktop.portal.RemoteDesktop";
+        if (!remote && message.interface() != iface)
             return false;
+        if (remote && method == "NotifyKeyboardKeysym") {
+            if (message.arguments().value(0).value<QDBusObjectPath>().path() != outputSession_)
+                return false;
+            keys_ << QString("%1:%2")
+                         .arg(message.arguments().at(2).toInt())
+                         .arg(message.arguments().at(3).toUInt());
+            bus.send(message.createReply());
+            return true;
+        }
         const auto options = qdbus_cast<QVariantMap>(message.arguments().last());
         auto sender = message.service();
         sender.remove(0, 1);
         sender.replace('.', '_');
         const auto requestPath = root + "/request/" + sender + "/" + options.value("handle_token").toString();
         QVariantMap result;
-        if (method == "CreateSession") {
+        if (remote) {
+            if (method == "CreateSession") {
+                outputSession_ =
+                    root + "/session/" + sender + "/" + options.value("session_handle_token").toString();
+                result["session_handle"] = outputSession_;
+            } else if (method == "Start")
+                result["devices"] = uint(1);
+            else if (method != "SelectDevices")
+                return false;
+        } else if (method == "CreateSession") {
             const auto stable = options.value("session_handle_token").toString();
             validToken_ = validToken_ && stable == "pushtodictate_global_shortcuts" && session_.isEmpty();
             session_ = root + "/session/" + sender + "/" + stable;
@@ -122,7 +153,8 @@ class FakePortal : public QDBusVirtualObject {
         event.setArguments(args);
         bus.send(event);
     }
-    QString session_, dictation_, confirmation_;
+    QString session_, dictation_, confirmation_, outputSession_;
+    QStringList keys_;
     bool hasActions_ = false, validToken_ = true;
     int created_ = 0, bound_ = 0;
 };
@@ -202,6 +234,15 @@ int main(int argc, char **argv) {
     portal.bind();
     CHECK(until([&] { return portal.bound() && !portal.pending(); }));
     CHECK(counts(4, 2));
+    ptd::OutputPortal output;
+    CHECK(!output.requestPaste());
+    output.authorize();
+    CHECK(until([&] { return output.authorized(); }));
+    CHECK(output.requestPaste());
+    CHECK(call("Keys").arguments().value(0).toStringList() ==
+          QStringList({"65507:1", "118:1", "118:0", "65507:0"}));
+    output.close();
+    CHECK(!output.requestPaste());
     call("Press", {"dictate"});
     CHECK(until([&] { return pressed == 2; }));
     backend.terminate();

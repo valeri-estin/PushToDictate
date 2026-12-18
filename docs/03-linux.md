@@ -43,3 +43,10 @@ Bei der ersten Registrierung unter Plasma 6.3 wird die Sitzung einmal mit dem gl
 Bei Konflikten aus früheren Entwicklungsständen kann der Benutzer die alte PushToDictate-Aktion `token_ptd_…` einmalig in KDE neu zuweisen. Es werden keine KDE-Konfigurationsdateien direkt verändert.
 
 Quellen: [KDE Portal 6.3.5](https://github.com/KDE/xdg-desktop-portal-kde/blob/v6.3.5/src/globalshortcuts.cpp), [KDE-Sitzungsimplementierung](https://github.com/KDE/xdg-desktop-portal-kde/blob/v6.3.5/src/session.cpp), [KDE-Komponentenname](https://github.com/KDE/xdg-desktop-portal-kde/blob/v6.3.5/src/session.h), [XDG GlobalShortcuts](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html).
+
+
+### Automatische Ausgabe und Vorschau
+
+Die Ausgabe startet in der Vorschau. Nach Tastaturfreigabe wird ein einmaliger Unicode-Einfügetest mit der Diktattaste in einem leeren externen Editor angeboten. Er öffnet kein Mikrofon. Erst die ausdrückliche Bestätigung des korrekten Testergebnisses aktiviert den automatischen Modus. Die App prüft die ursprüngliche AT-SPI-Fokusgeneration, das editierbare Zielfeld, Portal-Freigabe und den gemeldeten Modifikatorzustand unmittelbar vor dem Einfügen. Unbekannte, geänderte oder geschützte Ziele bleiben ausgeschlossen; bei unklarer Ausgabe wird nicht automatisch wiederholt. Qt-Clipboard wird bevorzugt; wenn im KDE-Hintergrundbetrieb kein Besitz gemeldet wird, unterstützt der geprüfte Klipper-D-Bus-Pfad das Setzen und den Abgleich ausschließlich mit dem beabsichtigten Text. Eine Clipboard-Wiederherstellung ist weiterhin nicht verfügbar.
+
+Die KDE-Portalversion 6.3.5 unterstützt `NotifyKeyboardKeysym`, und im Zielsystem sind die Methoden `setClipboardContents` und `getClipboardContents` von Klipper vorhanden. Prüfung der Methodenverfügbarkeit ist kein Nachweis der tatsächlichen Einfügung in einem Zielprogramm. Quelle: [KDE RemoteDesktop 6.3.5](https://github.com/KDE/xdg-desktop-portal-kde/blob/v6.3.5/src/remotedesktop.cpp).
