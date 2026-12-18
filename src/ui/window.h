@@ -59,6 +59,7 @@ class Window : public QMainWindow {
     void updatePending();
     Q_SLOT void queuePreview(const QString &text);
     bool copyForOutput(const QString &text);
+    bool prepareFocus();
     QString attemptPaste(const QString &text, const FocusSnapshot &target);
     void refreshOutput();
     void overlayMessage(const QByteArray &message);

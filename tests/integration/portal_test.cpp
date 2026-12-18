@@ -1,3 +1,4 @@
+#include "platform/linux/focus.h"
 #include "platform/linux/output.h"
 #include "platform/linux/portal.h"
 #include <QCoreApplication>
@@ -18,6 +19,8 @@ const QString service = "org.freedesktop.portal.Desktop";
 const QString root = "/org/freedesktop/portal/desktop";
 const QString iface = "org.freedesktop.portal.GlobalShortcuts";
 const QString control = "org.example.PortalTest";
+const QString accessibilityService = "org.a11y.Bus";
+const QString accessibilityPath = "/org/a11y/bus";
 } // namespace
 struct TestShortcut {
     QString id;
@@ -37,6 +40,34 @@ const QDBusArgument &operator>>(const QDBusArgument &argument, TestShortcut &sho
     return argument;
 }
 
+class FakeAccessibility : public QDBusVirtualObject {
+  public:
+    QString introspect(const QString &) const override {
+        return {};
+    }
+    bool handleMessage(const QDBusMessage &message, const QDBusConnection &bus) override {
+        const auto args = message.arguments();
+        if (message.interface() != "org.freedesktop.DBus.Properties" || args.size() < 2 ||
+            args[0].toString() != "org.a11y.Status")
+            return false;
+        const auto property = args[1].toString();
+        if (message.member() == "Get" && (property == "IsEnabled" || property == "ScreenReaderEnabled")) {
+            bus.send(
+                message.createReply(QVariant::fromValue(QDBusVariant(property == "IsEnabled" && enabled_))));
+            return true;
+        }
+        if (message.member() == "Set" && property == "IsEnabled" && args.size() == 3 &&
+            args[2].value<QDBusVariant>().variant().toBool()) {
+            enabled_ = true;
+            bus.send(message.createReply());
+            return true;
+        }
+        return false;
+    }
+
+  private:
+    bool enabled_ = false;
+};
 class FakePortal : public QDBusVirtualObject {
   public:
     QString introspect(const QString &path) const override {
@@ -194,8 +225,11 @@ int main(int argc, char **argv) {
     if (app.arguments().contains("--fake-portal")) {
         auto bus = QDBusConnection::sessionBus();
         FakePortal backend;
+        FakeAccessibility accessibility;
         if (!bus.registerService(service) ||
-            !bus.registerVirtualObject(root, &backend, QDBusConnection::SubPath))
+            !bus.registerVirtualObject(root, &backend, QDBusConnection::SubPath) ||
+            !bus.registerService(accessibilityService) ||
+            !bus.registerVirtualObject(accessibilityPath, &accessibility))
             return 1;
         std::cout << "ready" << std::endl;
         return app.exec();
@@ -205,6 +239,10 @@ int main(int argc, char **argv) {
     backend.start(app.applicationFilePath(), {"--fake-portal"});
     CHECK(backend.waitForReadyRead(5000));
     CHECK(backend.readAllStandardOutput().contains("ready"));
+    CHECK(ptd::FocusGuard::desktopAccessibility() == ptd::AccessibilityStatus::Disabled);
+    CHECK(ptd::FocusGuard::desktopAccessibility() == ptd::AccessibilityStatus::Disabled);
+    CHECK(ptd::FocusGuard::enableDesktopAccessibility());
+    CHECK(ptd::FocusGuard::desktopAccessibility() == ptd::AccessibilityStatus::Enabled);
     ptd::Portal portal;
     int pressed = 0, released = 0, confirmed = 0, lost = 0;
     QObject::connect(&portal, &ptd::Portal::pressed, [&] { ++pressed; });
@@ -249,5 +287,7 @@ int main(int argc, char **argv) {
     backend.waitForFinished(2000);
     CHECK(until([&] { return lost == 1 && !portal.bound(); }));
     CHECK(released == 1); // The disappearing service cannot fabricate a release or output.
+    CHECK(ptd::FocusGuard::desktopAccessibility() == ptd::AccessibilityStatus::Unavailable);
+    CHECK(!ptd::FocusGuard::enableDesktopAccessibility());
     return 0;
 }

@@ -897,10 +897,8 @@ void Window::setupUi() {
         if (mode == "automatic" && settings_.group("output").value("mode").toString() != "automatic") {
             notify(tr("Bestätige zuerst einen erfolgreichen Einfügetest."));
         } else if (mode == "clipboard") {
-            if (focus_.start())
+            if (prepareFocus())
                 setOption("output", "mode", mode);
-            else
-                notify(tr("Fokusprüfung nicht verfügbar. Vorschau bleibt aktiv."));
         } else
             setOption("output", "mode", mode);
         refreshOutput();
@@ -912,8 +910,7 @@ void Window::setupUi() {
     auto *grantOutput = button(tr("Tastatursimulation freigeben"));
     output->addWidget(grantOutput);
     connect(grantOutput, &QPushButton::clicked, this, [this] {
-        if (!focus_.start()) {
-            notify(tr("Fokusprüfung nicht verfügbar. Verwende Kopieren."));
+        if (!prepareFocus()) {
             return;
         }
         outputTestRequested_ = false;
@@ -934,6 +931,8 @@ void Window::setupUi() {
     output->addWidget(prepareOutputTest_);
     connect(prepareOutputTest_, &QPushButton::clicked, this, [this] {
         if (!output_.authorized() || !portal_.bound() || controller_.active() || busy_)
+            return;
+        if (!prepareFocus())
             return;
         outputTestActive_ = true;
         outputTestPressed_ = outputTestRequested_ = false;
@@ -1573,11 +1572,34 @@ bool Window::copyForOutput(const QString &text) {
     return reply.type() == QDBusMessage::ReplyMessage && reply.arguments().size() == 1 &&
            reply.arguments().first().toString() == text;
 }
+bool Window::prepareFocus() {
+    if (!focus_.start()) {
+        notify(tr("Fokusprüfung nicht verfügbar. Verwende Kopieren."));
+        return false;
+    }
+    if (FocusGuard::desktopAccessibility() == AccessibilityStatus::Disabled) {
+        const auto answer = QMessageBox::question(
+            this, tr("Barrierefreiheit für die Textausgabe"),
+            tr("Die Desktop-Barrierefreiheit ist deaktiviert. Sie ermöglicht die Prüfung des fokussierten "
+               "Eingabefelds. Soll die Einstellung für deinen Benutzer aktiviert werden? Andere Programme "
+               "können dann ebenfalls zugängliche UI-Informationen abrufen."),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (answer != QMessageBox::Yes || !FocusGuard::enableDesktopAccessibility()) {
+            notify(tr("Desktop-Barrierefreiheit nicht aktiviert. Vorschau bleibt verfügbar."));
+            return false;
+        }
+    }
+    return true;
+}
 QString Window::attemptPaste(const QString &text, const FocusSnapshot &target) {
     if (!output_.authorized())
         return tr("Tastatursimulation nicht freigegeben. Text in Vorschau.");
-    if (!focus_.unchanged(target) || QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier)
-        return tr("Eingabefeld oder Tastenzustand nicht sicher bestätigt. Text in Vorschau.");
+    if (target.kind != FocusKind::Editable)
+        return tr("Kein editierbares Eingabefeld beim Start erkannt. Text in Vorschau.");
+    if (!focus_.unchanged(target))
+        return tr("Eingabefokus hat sich geändert oder ist nicht mehr verfügbar. Text in Vorschau.");
+    if (QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier)
+        return tr("Modifikatortaste noch gedrückt. Text in Vorschau.");
     if (!copyForOutput(text) || !focus_.unchanged(target) ||
         QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier)
         return tr("Zwischenablage oder Fokus unklar. Kein Einfügen ausgelöst.");

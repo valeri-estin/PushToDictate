@@ -1,8 +1,21 @@
 #include "focus.h"
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusReply>
+#include <QDBusVariant>
 #ifdef PTD_ATSPI
 #include <atspi/atspi.h>
 #endif
 namespace ptd {
+namespace {
+QDBusMessage accessibilityProperty(const QString &method, const QString &property) {
+    auto message = QDBusMessage::createMethodCall("org.a11y.Bus", "/org/a11y/bus",
+                                                  "org.freedesktop.DBus.Properties", method);
+    message.setAutoStartService(false);
+    message.setArguments({"org.a11y.Status", property});
+    return message;
+}
+} // namespace
 struct FocusGuard::Impl {
     std::uint64_t generation = 0;
 #ifdef PTD_ATSPI
@@ -35,6 +48,29 @@ struct FocusGuard::Impl {
 };
 FocusGuard::FocusGuard() : impl_(std::make_unique<Impl>()) {}
 FocusGuard::~FocusGuard() = default;
+AccessibilityStatus FocusGuard::desktopAccessibility() {
+    auto bus = QDBusConnection::sessionBus();
+    const QDBusReply<QDBusVariant> enabled =
+        bus.call(accessibilityProperty("Get", "IsEnabled"), QDBus::Block, 1000);
+    const QDBusReply<QDBusVariant> screenReader =
+        bus.call(accessibilityProperty("Get", "ScreenReaderEnabled"), QDBus::Block, 1000);
+    if ((enabled.isValid() && enabled.value().variant().toBool()) ||
+        (screenReader.isValid() && screenReader.value().variant().toBool()))
+        return AccessibilityStatus::Enabled;
+    if (enabled.isValid() && screenReader.isValid())
+        return AccessibilityStatus::Disabled;
+    return AccessibilityStatus::Unavailable;
+}
+bool FocusGuard::enableDesktopAccessibility() {
+    const auto status = desktopAccessibility();
+    if (status != AccessibilityStatus::Disabled)
+        return status == AccessibilityStatus::Enabled;
+    auto message = accessibilityProperty("Set", "IsEnabled");
+    message.setArguments({"org.a11y.Status", "IsEnabled", QVariant::fromValue(QDBusVariant(true))});
+    const auto reply = QDBusConnection::sessionBus().call(message, QDBus::Block, 1000);
+    return reply.type() == QDBusMessage::ReplyMessage &&
+           desktopAccessibility() == AccessibilityStatus::Enabled;
+}
 bool FocusGuard::start() {
 #ifdef PTD_ATSPI
     if (impl_->registered)
