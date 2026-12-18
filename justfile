@@ -1,0 +1,38 @@
+set quiet
+[private]
+default: help
+# List available commands.
+help:
+    just --list
+# Configure and build the native application.
+build:
+    cmake --preset dev
+    cmake --build build --parallel 2
+# Run the application.
+dev: build
+    ./build/pushtodictate
+# Run headless tests using the configured native build.
+test:
+    ctest --test-dir build --output-on-failure -L headless --no-tests=error
+# Run the platform-independent tests without Qt development libraries.
+core-test:
+    mkdir -p build-core
+    c++ -std=c++20 -Wall -Wextra -Wpedantic -Werror -Isrc/core src/core/controller.cpp src/core/language.cpp tests/unit/core_test.cpp -o build-core/core_test
+    ./build-core/core_test
+# Build and run all registered headless tests.
+check: build test
+# Print read-only system diagnostics.
+diagnose:
+    bash tools/diagnose.sh
+# Check source formatting (requires clang-format).
+lint:
+    find src tests -type f \( -name '*.cpp' -o -name '*.h' \) -print0 | xargs -0 clang-format --dry-run --Werror
+# Format source files.
+format:
+    find src tests -type f \( -name '*.cpp' -o -name '*.h' \) -print0 | xargs -0 clang-format -i
+# Install the native application under the current user's home directory.
+install: build
+    cmake --install build --prefix "$HOME/.local" --component app
+# Remove only this project's installed binary and desktop entry.
+uninstall:
+    rm -f "$HOME/.local/bin/pushtodictate" "$HOME/.local/share/applications/dev.estin.PushToDictate.desktop"

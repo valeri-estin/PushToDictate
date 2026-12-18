@@ -1,0 +1,49 @@
+# PushToDictate
+
+Local push-to-talk dictation for Debian 13, KDE Plasma 6 and Wayland. Native German Qt Widgets interface, CPU-based whisper.cpp and local model storage. This is a development build. Actual microphone, shortcut, focus, external paste and overlay behavior must be verified in the target session before release.
+
+## Build and run on Debian 13
+
+From the project directory, install the development packages once (the command requires your administrator password):
+
+```sh
+sudo apt install build-essential cmake ninja-build pkg-config qt6-base-dev qt6-multimedia-dev libqt6sql6-sqlite libsamplerate0-dev libatspi2.0-dev liblayershellqtinterface-dev
+```
+
+A local verification build already exists at `build/pushtodictate` if this checkout is the original development workspace. Run that binary directly for the first device test. Before rebuilding the temporary-sysroot verification checkout with system packages, reset its configure cache once with `cmake --fresh --preset dev`.
+
+Then use the project commands:
+
+```sh
+just build
+just check
+just dev
+```
+
+The first build fetches whisper.cpp v1.7.6 at the pinned commit. It never fetches model weights. `just core-test` runs the platform-independent C++ tests without Qt development packages. `just diagnose` reports system and portal versions without opening input devices. `./build/pushtodictate --probe-environment` additionally reports the actual Qt platform, audio device count and tray availability without opening the microphone.
+
+## First run
+
+1. In **Audio**, select your microphone and run the ten-second level test.
+2. In **Modelle**, choose a local trusted Whisper `.bin` file to import, or explicitly start a catalog download. Select the imported model and click **Aktivieren**. Start with Small multilingual; Tiny can be used to explore performance.
+3. In **Diktat**, hold **Zum Diktieren halten**, speak, release, and check the internal field. German is the default. Use **Sprachen** to configure English/Italian or other available codes.
+4. In **Tastenbelegung**, click **Globale Taste festlegen**. Confirm the KDE portal dialog. Verify that pressing and releasing produces the expected lifecycle. A mouse-side-button-to-F13 remapper is a separate manual experiment, not installed by this application.
+5. In **Textausgabe**, start the external fixed-text test. Copy the text into an empty editor first. The optional second global shortcut requires the RemoteDesktop permission and positively identified AT-SPI editable focus. Verify its behavior in a disposable editor. The result is reported as an insertion request; actual acceptance is a manual observation. Automatic paste is withheld pending the full focus and hardware validation.
+6. In **Audio**, test the activity overlay. It uses an optional LayerShellQt child process and falls back to tray status if unavailable.
+
+The application needs only ordinary user permissions. Portal dialogs may request shortcuts and keyboard simulation; they are revocable. Never run the application as root or add the account to the `input` group for this project. Models and transcripts are not sent to a service.
+
+## Installation and removal
+
+`just install` installs the binary and desktop entry into `~/.local` using CMake. `just uninstall` removes exactly these two installed files. Turn off **Allgemein → Beim Anmelden starten** before uninstalling (the application removes its own managed autostart entry). Quit it from the tray first. The local configuration and models remain available for reuse. To purge them deliberately, use the paths reported below and confirm that no other application data is present.
+
+- Configuration: `$XDG_CONFIG_HOME/PushToDictate/PushToDictate/settings.json` (default `~/.config`).
+- Data: `$XDG_DATA_HOME/PushToDictate/PushToDictate/` (default `~/.local/share`). Includes managed model copies and an optional history database. External imported originals are untouched.
+
+## Specifications and evidence
+
+- [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+- [Product specification](docs/README.md)
+- [Test protocol](docs/09-protokoll.md)
+- [Security and limitations](docs/security.md)
+- [Architecture decisions](docs/decisions/0001-desktop-integration.md)

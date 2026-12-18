@@ -1,0 +1,3 @@
+# PushToDictate
+
+Native Linux desktop application for Debian 13, KDE Plasma and Wayland. Follow the German product specification under `docs/`, including the HTML visual reference. The UI is German. Use C++20, Qt 6 Widgets, CMake, CTest and the pinned whisper.cpp library. Run common workflows through `just`. Never use elevated permissions for the main application. Do not modify system input permissions or install a remapper automatically. Test device integration deliberately, retain the safe preview fallback and record evidence in `docs/09-protokoll.md`. Do not log dictation content or audio. Do not download models implicitly. Record architecture decisions in `docs/decisions/`.

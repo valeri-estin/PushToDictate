@@ -1,0 +1,79 @@
+# 09 · Prüfprotokoll
+
+Ausgangsstand ist die Spezifikation. Keine Implementierung oder Geräteprüfung erfolgt. Codex aktualisiert dieses Dokument fortlaufend.
+
+| Paket | Status | Nachweis oder offener Punkt |
+|---|---|---|
+| P0 | bestanden (Build und Diagnose) | Eigenständiges Repository; nativer CPU-Build, CTest, Systemdiagnose. |
+| P1 | teilweise, Geräteprüfung offen | Wayland, zwei Audioeingänge, Tray und Portale nachgewiesen; Taste, Seitentastenunterdrückung, Fokus und Overlay offen. |
+| P2 | teilweise | Auftrags-IDs, Abbruch, Timeout, Sprachlogik und Konfigurationsgrundlage automatisiert geprüft; vollständige Adapter-/Gerätetests offen. |
+| P3 | teilweise | Qt-Audio, Resampling und native whisper.cpp-Anbindung kompiliert; Testmodellprobe bestanden, echte Diktate offen. |
+| P4 | in Entwicklung | Portal-Auslöser und expliziter Einfügepfad implementiert, echte externe Ausgabe noch zu validieren. Automatik gesperrt. |
+| P5 | teilweise | Verifizierte Katalogmetadaten, Download-/Import- und Aktivierungspfad implementiert, echte Modelle noch nicht erprobt. |
+| P6 | teilweise | Zehn native Seiten, Wörterbuch, Verlauf, Tray, Autostart und Aktivitäts-Overlay vorhanden; offene Anforderungen siehe unten. |
+| P7 | teilweise | Separater Release-Build und temporäre Installation geprüft; Geräte-, Offline-, Dauer- und vollständige Sicherheitsabnahme offen. |
+
+## Pro Testlauf ergänzen
+
+- Datum, Commit, Betriebssystem, Plasma, Sitzung, Qt und whisper.cpp-Revision
+- Maus, Mikrofon, Backend, Modell-ID und Testanwendung ohne Seriennummern
+- Test-ID, Befehl oder Bedienfolge, erwartetes und beobachtetes Verhalten
+- Status bestanden, fehlgeschlagen, blockiert oder offen
+- Korrektur, Wiederholung und nächster Schritt
+
+## Zielanwendungen
+
+| Anwendung | Druck und Freigabe | Standardaktion unterdrückt | Fokuswechsel erkannt | Einfügen | Freigabemodus |
+|---|---|---|---|---|---|
+| Kate | offen | offen | offen | offen | offen |
+| Browser | offen | offen | offen | offen | offen |
+| Electron-Editor | offen | offen | offen | offen | offen |
+| Terminal | offen | offen | offen | offen | Vorschau |
+
+## Messwerte
+
+| Modell und Variante | Backend | Audio s | Kaltstart ms | Median ms | Maximum ms | RAM MiB | Wortfehler |
+|---|---|---|---|---|---|---|---|
+| offen | — | — | — | — | — | — | — |
+
+Keine personenbezogenen Diktate oder Rohdaten einchecken.
+
+Version 1.1 · T27–T33 für die native Anwendung offen. Je Probe erwartete und erkannte Sprache sowie Ausgabemodus dokumentieren. HTML-Simulation separat bewerten.
+
+## Entwicklungsstand 18.12.2026
+
+### Belegte Prüfungen
+
+| Prüfung | Beobachtung |
+|---|---|
+| `just diagnose` in der Zielsitzung | Debian 13.8, KDE/Wayland, Plasma/KWin 6.3.6, Qt 6.8.2, GlobalShortcuts v1, RemoteDesktop v2. |
+| `pushtodictate --probe-environment` | Qt-Plattform `wayland`, zwei Audioeingänge, Tray verfügbar, GlobalShortcuts verfügbar. Mikrofon wurde nicht geöffnet. |
+| `just check` | Vollständiger nativer C++20-/Qt-/whisper.cpp-CPU-Build einschließlich optionalem AT-SPI und LayerShellQt sowie fünf CTest-Tests. |
+| `just core-test` | Controller-Auftrags-ID, Wiederholung, vorzeitiges Loslassen, Abbruch/späte Ergebnisse, Pause, Geräteverlust, Zeitlimit und Sprachentscheidung. |
+| `native_test` | Standardkonfiguration, atomare Speicherung, unbekannte neuere Version, Audio-Resampling 44,1 und 48 kHz, Unicode-/Ganzwortregeln und Ausschluss kaskadierender Ersetzungen. |
+| `invalid_model_probe` | Ungültige Modell-Datei im separaten Prozess mit Fehlerstatus erkannt. |
+| `upstream_model_fixture` | Mitgeliefertes kleines Testfixture des fixierten whisper.cpp-Revisionsstands erfolgreich geladen und Inferenzprobe ausgeführt. Dieses Fixture besitzt keine produktive Spracherkennungsqualität. |
+| `native_ui_smoke` | Alle Seiten konstruiert; offscreen start- und beendbar. Expliziter Headless-Test vermeidet Hardwareabfragen. |
+| Visuelle Prüfung | Diktatseite als native Qt-Aufnahme gerendert und mit Mockup-Gestaltung abgeglichen. Die Seitenstruktur, Violett, Kapselschaltfläche, Wellenform und Navigation sind sichtbar. Weitere reale Zustände offen. |
+| Sauberer Build | Separates neues Verzeichnis `/tmp/ptd-clean-build`, Release-Konfiguration, 5/5 CTests bestanden. |
+| Installation | `cmake --install ... --component app` in einem temporären Verzeichnis erzeugte genau die Binärdatei und Desktop-Datei. Keine fehlenden dynamischen Bibliotheken in `ldd`. |
+
+Die Entwicklungsabhängigkeiten waren systemweit nicht installiert. `sudo` ist in der Agentenumgebung aufgrund `no_new_privs` nicht verfügbar. Debian-Pakete wurden deshalb ausschließlich in `/tmp/ptd-sysroot` entpackt, whisper.cpp v1.7.6 wurde anhand von Commit `a8d002cfd879315632a579e73f0148d06959de36` geprüft und im temporären Verzeichnis gebaut. Es wurden keine Systemberechtigungen geändert, keine Eingabegriffe installiert, keine realen Modellgewichte heruntergeladen und keine Diktate aufgezeichnet. Die Cache-/Build-Pfade sind lokale Verifikationsartefakte, der normale Systempaket-Build ist in der Projekt-README beschrieben.
+
+### Noch nicht geprüfte bzw. nicht vollständige Anforderungen
+
+- T01–T04, T06–T07, T09–T13, T16–T17, T19, T21, T23–T26, T30–T32 benötigen Geräteevidenz. Die vorhandenen Kern- und nativen Tests bilden nur Teilfälle der übrigen Matrix ab; insbesondere T14, T15, T20, T22 und T27–T33 sind noch nicht vollständig automatisiert.
+- Portal-Registrierung und physische Press-/Release-Paare, gerätespezifisches Remapping, Browsernavigation, Bluetooth und globales Esc. Esc ist momentan lokal plus Tray-Abbruch verfügbar. Bei Pause, Sperr- oder Portalverlust werden Sitzungen geschlossen. Die tatsächliche Effektivität ist auf dem Gerät zu prüfen.
+- Automatische Ausgabe bleibt deaktiviert. Zweite globale Aktion erfordert ein explizit freigegebenes RemoteDesktop-Portal, ein positiv geprüftes editierbares AT-SPI-Fokusobjekt und keinen gemeldeten Modifikator. Die Fokus-/Modifikatorprüfung, Clipboard-Zugriff im Hintergrund und der tatsächliche Empfang sind je Anwendung offen. Ohne diese Bedingungen bleibt die Vorschau/manuelle Kopie verfügbar. Clipboard-Wiederherstellung und weitere Ausgabeprofile sind noch ausstehend.
+- Echte Transkription DE/EN/IT, Modellwechsel zwischen zwei realen Modellen, Qualitäts- und Latenzbenchmarks, VAD-Kalibrierung, Ressourcen-/GPU-Prüfung, Download-Fehler- und Wiederholungsprüfungen. Die Spracherkennungswahrscheinlichkeiten verwenden konservative vorläufige Schwellen, kein kalibrierter Nachweis.
+- GUI-Basis aller Seiten, Wörterbuchregeln einschließlich Case-Sensitivity, optionaler Verlauf, Autostart und pegelbasiertes separates Overlay vorhanden. Noch ausstehend sind vollständige Ersteinrichtungs-Checkliste, Anwendungs-/Abbrechen-Verhalten aller Einstellungsgruppen, permanente Wiederherstellung bestätigter globaler Belegung, Klanglautstärke, Modellnamen importierter Modelle, vollständige Tray-Modellauswahl, erweiterte Verlaufsfunktionen, Overlay-Position/Monitoreinstellung und KDE-Fokus-/Klickabnahme.
+- Release-Freigabe P7 setzt die vollständige T01–T33-Matrix, Dauertest und reale Offline-Prüfung voraus. P8 bleibt spätere Option.
+
+### Nächste reale Prüfung
+
+1. Die gebaute Anwendung `./build/pushtodictate` aus dem Projektordner unter der normalen KDE-Sitzung starten.
+2. In Audio den gewünschten Eingang auswählen und den Pegeltest starten. In Modelle ein vertrauenswürdiges Modell lokal importieren oder ausdrücklich zum Download auswählen und aktivieren.
+3. Erst intern diktieren; danach die globale Tastaturtaste im Portal freigeben, zehn Druck-/Freigabezyklen mit normaler Mausbedienung prüfen.
+4. Feste Unicode-Probe in Kate, Browser und Electron ausführen. Für die explizite zweite globale Aktion Tastatursimulation freigeben und mit F14 bzw. der vom Portal bestätigten Taste in einem leeren Testfeld prüfen. Geschützte Felder, Feldwechsel und Terminal in kontrollierter Umgebung testen.
+5. Falls Seitentaste nicht direkt funktioniert, gerätespezifische Zuordnung F13 in einem bewusst eingerichteten Remapper untersuchen. Debian bietet `input-remapper` und `input-remapper-gtk` 2.1.1; kein Remapper wurde installiert oder konfiguriert.
+6. Overlay-Vorschau ohne Mikrofon prüfen und erst danach reale Aufnahme- und Klicktests durchführen. Resultate in die obigen Tabellen eintragen.

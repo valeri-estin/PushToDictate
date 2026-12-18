@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PushToDictate
+Comment=Lokale Spracherkennung
+Exec=pushtodictate
+Icon=audio-input-microphone
+Terminal=false
+Categories=Utility;Accessibility;

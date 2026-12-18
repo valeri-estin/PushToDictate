@@ -1,0 +1,1341 @@
+#include "window.h"
+#include "text/rules.h"
+#include <QApplication>
+#include <QAudioDevice>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QFrame>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QHeaderView>
+#include <QIcon>
+#include <QInputDialog>
+#include <QJsonArray>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMediaDevices>
+#include <QMenu>
+#include <QMessageBox>
+#include <QPainter>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QScrollArea>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QStackedWidget>
+#include <QStandardPaths>
+#include <QTableWidget>
+#include <QTextEdit>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+namespace ptd {
+class Wave : public QWidget {
+  public:
+    explicit Wave(QWidget *parent = nullptr) : QWidget(parent) {
+        setMinimumHeight(98);
+        setAccessibleName(tr("Aufnahmepegel"));
+    }
+    void level(float value) {
+        level_ = value;
+        update();
+    }
+    void recording(bool active) {
+        active_ = active;
+        level_ = 0;
+        update();
+    }
+
+  protected:
+    void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        const int count = std::max(16, width() / 8);
+        const qreal gap = width() / qreal(count);
+        for (int i = 0; i < count; ++i) {
+            const auto phase = i * 0.24;
+            const auto envelope = std::sin(M_PI * (i + 0.5) / count);
+            const auto shape = std::abs(std::sin(phase) * std::cos(i * 0.13));
+            const auto height = active_ ? 4 + level_ * 90 * shape * envelope : 5 + shape * 34 * envelope;
+            QColor color = active_ ? QColor("#ffb5ce") : QColor("#b8a0ff");
+            color.setAlphaF(0.35 + 0.65 * envelope);
+            painter.setBrush(color);
+            painter.drawRoundedRect(
+                QRectF(i * gap + gap / 4, this->height() / 2.0 - height / 2, gap / 2, height), 3, 3);
+        }
+    }
+
+  private:
+    float level_ = 0;
+    bool active_ = false;
+};
+namespace {
+QLabel *label(const QString &text, const char *name = nullptr) {
+    auto *item = new QLabel(text);
+    if (name)
+        item->setObjectName(name);
+    item->setWordWrap(true);
+    item->setTextFormat(Qt::PlainText);
+    return item;
+}
+QPushButton *button(const QString &text, const char *name = nullptr) {
+    auto *item = new QPushButton(text);
+    if (name)
+        item->setObjectName(name);
+    return item;
+}
+QVBoxLayout *card(QVBoxLayout *page, const QString &title = {}) {
+    auto *frame = new QFrame;
+    frame->setObjectName("card");
+    auto *layout = new QVBoxLayout(frame);
+    layout->setContentsMargins(20, 18, 20, 18);
+    layout->setSpacing(12);
+    if (!title.isEmpty())
+        layout->addWidget(label(title, "heading"));
+    page->addWidget(frame);
+    return layout;
+}
+QHBoxLayout *row(QVBoxLayout *parent, const QString &text, const QString &description = {}) {
+    auto *layout = new QHBoxLayout;
+    auto *labels = new QVBoxLayout;
+    labels->addWidget(label(text));
+    if (!description.isEmpty())
+        labels->addWidget(label(description, "muted"));
+    layout->addLayout(labels, 1);
+    parent->addLayout(layout);
+    return layout;
+}
+QString localeName(const QString &code) {
+    QLocale locale(code);
+    auto result = locale.nativeLanguageName();
+    return result.isEmpty() ? code : result + " · " + code.toUpper();
+}
+bool updateAutostart(bool enabled, QString &error) {
+    const auto directory =
+        QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/autostart";
+    const auto path = directory + "/dev.estin.PushToDictate.desktop";
+    if (QFile::exists(path)) {
+        QFile existing(path);
+        if (!existing.open(QIODevice::ReadOnly) ||
+            !existing.readAll().contains("X-PushToDictate-Managed=true")) {
+            error = QObject::tr("Vorhandener fremder Autostart-Eintrag bleibt erhalten.");
+            return false;
+        }
+    }
+    if (!enabled)
+        return !QFile::exists(path) || QFile::remove(path);
+    if (!QDir().mkpath(directory)) {
+        error = QObject::tr("Autostart-Verzeichnis nicht beschreibbar.");
+        return false;
+    }
+    auto executable = QCoreApplication::applicationFilePath();
+    executable.replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("$", "\\$")
+        .replace("`", "\\`")
+        .replace("%", "%%");
+    if (executable.contains('\n') || executable.contains('\r'))
+        return false;
+    const QByteArray entry = "[Desktop Entry]\nType=Application\nName=PushToDictate\nExec=\"" +
+                             executable.toUtf8() + "\"\nTerminal=false\nX-PushToDictate-Managed=true\n";
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(entry) != entry.size() || !file.commit()) {
+        error = file.errorString();
+        return false;
+    }
+    return true;
+}
+QString displayLanguage(const QJsonObject &config) {
+    if (config.value("languageMode").toString() == "auto")
+        return QObject::tr("Alle · Auto");
+    QStringList codes;
+    for (const auto &item : config.value("languages").toArray())
+        codes << item.toString().toUpper();
+    auto result = codes.mid(0, 3).join(" · ");
+    if (codes.size() > 3)
+        result += QString(" +%1").arg(codes.size() - 3);
+    return result;
+}
+} // namespace
+Window::Window(bool headless, QWidget *parent)
+    : QMainWindow(parent), capture_(this), portal_(this), tray_(this), headless_(headless) {
+    setWindowTitle("PushToDictate");
+    resize(1100, 820);
+    setMinimumSize(720, 550);
+    setWindowIcon(QIcon::fromTheme("audio-input-microphone"));
+    engine_ = new Engine;
+    engine_->moveToThread(&worker_);
+    connect(&worker_, &QThread::finished, engine_, &QObject::deleteLater);
+    worker_.start();
+    setupUi();
+    if (!headless_)
+        setupTray();
+    connect(&overlay_, &QProcess::errorOccurred, this,
+            [this](QProcess::ProcessError) { overlayFailed_ = true; });
+    connect(&overlay_, &QProcess::finished, this,
+            [this](int, QProcess::ExitStatus) { overlayFailed_ = true; });
+    connect(&capture_, &Capture::peak, this, [this](float value) {
+        recentPeak_ = value;
+        wave_->level(value);
+        meterBar_->setValue(qRound(value * 100));
+    });
+    connect(&capture_, &Capture::limitReached, this, [this] {
+        if (meter_) {
+            meter_ = false;
+            capture_.discard();
+            refresh();
+        } else
+            release(true);
+    });
+    connect(&capture_, &Capture::failed, this, [this] {
+        if (meter_) {
+            meter_ = false;
+            capture_.discard();
+        } else
+            cancel();
+        notify(tr("Audioeingang unterbrochen oder Pufferlimit erreicht."));
+    });
+    connect(&portal_, &Portal::pressed, this, [this] { begin(false); });
+    connect(&portal_, &Portal::released, this, [this] {
+        if (!internal_)
+            release();
+    });
+    connect(&portal_, &Portal::confirmReleased, this, &Window::confirmOutput);
+    connect(&output_, &OutputPortal::status, this, &Window::notify);
+    connect(&portal_, &Portal::status, this, [this](const QString &text) {
+        notify(text);
+        refresh();
+    });
+    connect(&portal_, &Portal::lost, this, [this] {
+        cancel();
+        controller_.deviceLost();
+        controller_.configure(ready_);
+        refresh();
+    });
+    connect(&portal_, &Portal::locked, this, [this] {
+        output_.close();
+        focus_.invalidate();
+        cancel();
+        controller_.deviceLost();
+        controller_.configure(ready_);
+        refresh();
+        pending_.clear();
+        updatePending();
+        notify(tr("Sitzung gesperrt. Globale Taste erneut freigeben."));
+    });
+    connect(&ticker_, &QTimer::timeout, this, [this] {
+        const auto seconds = elapsed_.elapsed() / 1000;
+        clock_->setText(
+            QString("%1:%2").arg(seconds / 60, 2, 10, QChar('0')).arg(seconds % 60, 2, 10, QChar('0')));
+        if (settings_.group("feedback").value("overlay").toBool())
+            overlayMessage("record " + QByteArray::number(recentPeak_) + " " + clock_->text().toLatin1() +
+                           "\n");
+    });
+    deadline_.setSingleShot(true);
+    connect(&deadline_, &QTimer::timeout, this, [this] { release(true); });
+    expiry_.setSingleShot(true);
+    connect(&expiry_, &QTimer::timeout, this, [this] {
+        pending_.clear();
+        updatePending();
+        notify(tr("Vorschau abgelaufen."));
+    });
+    meterDeadline_.setSingleShot(true);
+    connect(&meterDeadline_, &QTimer::timeout, this, [this] {
+        meter_ = false;
+        capture_.discard();
+        meterBar_->setValue(0);
+        refresh();
+    });
+    const auto data = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    QDir().mkpath(data);
+    QFile::setPermissions(data, QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
+    // Open persistent history only when existing or explicitly enabled.
+    if (QFile::exists(data + "/history.sqlite") || settings_.group("history").value("enabled").toBool())
+        refreshHistory();
+    refreshModels();
+    refresh();
+    if (!settings_.error().isEmpty())
+        notify(settings_.error());
+    auto id = settings_.group("speech").value("activeModelId").toString();
+    if (!id.isEmpty())
+        activateModel(id);
+}
+Window::~Window() {
+    cancel();
+    overlay_.closeWriteChannel();
+    if (!overlay_.waitForFinished(1000) && overlay_.state() != QProcess::NotRunning) {
+        overlay_.kill();
+        overlay_.waitForFinished(1000);
+    }
+    portal_.close();
+    worker_.quit();
+    worker_.wait();
+    if (history_.isOpen())
+        history_.close();
+}
+void Window::setupUi() {
+    qApp->setStyleSheet(R"(
+        QWidget {font-size:14px;color:#242337;} QWidget#page {background:#fafafd;} QMainWindow, QStackedWidget {background:#fafafd;}
+        QFrame#sidebar {background:white;border-right:1px solid #e6e5ed;} QLabel#brand {font-size:22px;font-weight:700;color:#6546da;} QLabel#title {font-size:28px;font-weight:700;} QLabel#heading {font-size:17px;font-weight:650;} QLabel#muted {color:#717184;font-size:13px;} QLabel#status {background:#e2f6ec;color:#147956;border-radius:12px;padding:6px 12px;} QLabel#notice {background:#efebfd;color:#58459a;padding:10px;border-radius:8px;}
+        QFrame#card {background:white;border:1px solid #e6e5ed;border-radius:15px;} QFrame#hero {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #211b44,stop:0.65 #39265e,stop:1 #643bc2);border-radius:18px;} QLabel#clock {color:white;font-size:30px;font-weight:600;} QLabel#heroHint {color:#d8d1f6;}
+        QPushButton,QComboBox,QSpinBox,QLineEdit {background:white;border:1px solid #e6e5ed;border-radius:9px;padding:9px 13px;} QPushButton:hover {background:#f1eefc;color:#6546da;} QPushButton:checked {background:#eeeafd;color:#5939cc;font-weight:600;} QPushButton:focus,QComboBox:focus,QTextEdit:focus,QLineEdit:focus {border:2px solid #9777ff;} QPushButton:disabled {color:#9996a4;background:#f4f3f8;} QPushButton#primary {background:#6546da;color:white;font-weight:600;} QPushButton#hold {background:white;color:#392577;border-radius:22px;padding:12px 30px;font-weight:700;} QPushButton#hold:disabled {background:#eeeaf5;color:#8e83a8;}
+        QPushButton#nav {text-align:left;border:0;padding:11px 14px;} QTextEdit,QListWidget {background:#f9f9fc;border:1px solid #e6e5ed;border-radius:9px;padding:8px;} QProgressBar {border:1px solid #e6e5ed;border-radius:6px;text-align:center;} QProgressBar::chunk {background:#6546da;} QScrollArea {border:0;background:#fafafd;}
+    )");
+    auto *root = new QWidget;
+    auto *outer = new QHBoxLayout(root);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSpacing(0);
+    setCentralWidget(root);
+    auto *side = new QFrame;
+    side->setObjectName("sidebar");
+    side->setFixedWidth(218);
+    auto *navigation = new QVBoxLayout(side);
+    navigation->setContentsMargins(14, 24, 14, 20);
+    navigation->setSpacing(5);
+    navigation->addWidget(label("◉  PushToDictate", "brand"));
+    navigation->addSpacing(20);
+    outer->addWidget(side);
+    auto *body = new QWidget;
+    auto *content = new QVBoxLayout(body);
+    content->setContentsMargins(30, 26, 30, 18);
+    content->setSpacing(15);
+    outer->addWidget(body, 1);
+    auto *header = new QHBoxLayout;
+    auto *title = label(tr("Diktat"), "title");
+    header->addWidget(title, 1);
+    status_ = label(tr("Einrichtung"), "status");
+    header->addWidget(status_);
+    pause_ = button(tr("Pause"));
+    header->addWidget(pause_);
+    content->addLayout(header);
+    connect(pause_, &QPushButton::clicked, this, &Window::togglePause);
+    pages_ = new QStackedWidget;
+    content->addWidget(pages_, 1);
+    message_ = label(tr("Wähle ein Mikrofon und importiere ein Modell."), "notice");
+    content->addWidget(message_);
+    const QStringList names = {tr("Diktat"),         tr("Verlauf"), tr("Modelle"),     tr("Wörterbuch"),
+                               tr("Tastenbelegung"), tr("Audio"),   tr("Textausgabe"), tr("Allgemein"),
+                               tr("Datenschutz"),    tr("Diagnose")};
+    QList<QPushButton *> nav;
+    QList<QVBoxLayout *> layouts;
+    for (int i = 0; i < names.size(); ++i) {
+        if (i == 4) {
+            navigation->addSpacing(14);
+            navigation->addWidget(label(tr("EINSTELLUNGEN"), "muted"));
+        }
+        auto *link = button(names[i], "nav");
+        link->setIcon(QIcon(QString(":/icons/%1.svg").arg(i)));
+        link->setIconSize(QSize(20, 20));
+        link->setCheckable(true);
+        link->setChecked(i == 0);
+        nav.append(link);
+        navigation->addWidget(link);
+        auto *scroll = new QScrollArea;
+        scroll->setWidgetResizable(true);
+        auto *page = new QWidget;
+        page->setObjectName("page");
+        auto *layout = new QVBoxLayout(page);
+        layout->setContentsMargins(0, 0, 8, 0);
+        layout->setSpacing(15);
+        scroll->setWidget(page);
+        pages_->addWidget(scroll);
+        layouts.append(layout);
+    }
+    for (int i = 0; i < nav.size(); ++i)
+        connect(nav[i], &QPushButton::clicked, this, [this, i, title, names, nav] {
+            pages_->setCurrentIndex(i);
+            title->setText(names[i]);
+            for (int j = 0; j < nav.size(); ++j)
+                nav[j]->setChecked(i == j);
+        });
+    navigation->addStretch();
+    navigation->addWidget(label("whisper.cpp\n" + tr("Lokales Diktat"), "muted"));
+    // Main dictation page.
+    auto *main = layouts[0];
+    auto *hero = new QFrame;
+    hero->setObjectName("hero");
+    auto *heroLayout = new QVBoxLayout(hero);
+    heroLayout->setContentsMargins(24, 22, 24, 22);
+    clock_ = label("00:00", "clock");
+    clock_->setAlignment(Qt::AlignCenter);
+    heroLayout->addWidget(clock_);
+    wave_ = new Wave;
+    heroLayout->addWidget(wave_);
+    hold_ = button(tr("Zum Diktieren halten"), "hold");
+    heroLayout->addWidget(hold_, 0, Qt::AlignHCenter);
+    auto *hint = label(tr("Testfeld · Loslassen zum Beenden"), "heroHint");
+    hint->setAlignment(Qt::AlignCenter);
+    heroLayout->addWidget(hint);
+    main->addWidget(hero);
+    connect(hold_, &QPushButton::pressed, this, [this] { begin(true); });
+    connect(hold_, &QPushButton::released, this, [this] {
+        if (internal_)
+            release();
+    });
+    auto *quick = card(main);
+    auto *quickRow = new QHBoxLayout;
+    auto *modelBox = new QVBoxLayout;
+    modelBox->addWidget(label(tr("Modell"), "muted"));
+    quickModels_ = new QComboBox;
+    modelBox->addWidget(quickModels_);
+    quickRow->addLayout(modelBox, 1);
+    auto *languageBox = new QVBoxLayout;
+    languageBox->addWidget(label(tr("Sprachen"), "muted"));
+    languages_ = button("");
+    languageBox->addWidget(languages_);
+    quickRow->addLayout(languageBox, 1);
+    auto *triggerBox = new QVBoxLayout;
+    triggerBox->addWidget(label(tr("Auslöser"), "muted"));
+    auto *triggerLink = button(tr("Taste festlegen"));
+    triggerBox->addWidget(triggerLink);
+    quickRow->addLayout(triggerBox, 1);
+    quick->addLayout(quickRow);
+    connect(triggerLink, &QPushButton::clicked, nav[4], &QPushButton::click);
+    connect(languages_, &QPushButton::clicked, this, &Window::chooseLanguages);
+    connect(quickModels_, &QComboBox::activated, this,
+            [this](int i) { activateModel(quickModels_->itemData(i).toString()); });
+    auto *testCard = card(main, tr("Testfeld"));
+    test_ = new QTextEdit;
+    test_->setPlaceholderText(tr("Dein Diktat erscheint hier …"));
+    test_->setFixedHeight(118);
+    test_->setAcceptRichText(false);
+    testCard->addWidget(test_);
+    auto *testActions = new QHBoxLayout;
+    languageLabel_ = label("", "muted");
+    testActions->addWidget(languageLabel_, 1);
+    auto *clear = button(tr("Leeren"));
+    auto *copy = button(tr("Kopieren"));
+    testActions->addWidget(clear);
+    testActions->addWidget(copy);
+    testCard->addLayout(testActions);
+    connect(clear, &QPushButton::clicked, test_, &QTextEdit::clear);
+    connect(copy, &QPushButton::clicked, this, [this] {
+        QApplication::clipboard()->setText(test_->toPlainText());
+        notify(tr("Text kopiert."));
+    });
+    auto *pendingCard = card(main, tr("Erkannter Text"));
+    pendingFrame_ = qobject_cast<QFrame *>(pendingCard->parentWidget());
+    pendingLabel_ = label(tr("Keine ausstehende Vorschau."));
+    pendingLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    pendingCard->addWidget(pendingLabel_);
+    auto *pendingActions = new QHBoxLayout;
+    copyPending_ = button(tr("Kopieren"), "primary");
+    discardPending_ = button(tr("Verwerfen"));
+    pendingActions->addStretch();
+    pendingActions->addWidget(copyPending_);
+    pendingActions->addWidget(discardPending_);
+    pendingCard->addLayout(pendingActions);
+    connect(copyPending_, &QPushButton::clicked, this, [this] {
+        if (!pending_.isEmpty()) {
+            QApplication::clipboard()->setText(pending_);
+            pending_.clear();
+            updatePending();
+            notify(tr("Text kopiert. Im gewünschten Feld manuell einfügen."));
+        }
+    });
+    connect(discardPending_, &QPushButton::clicked, this, [this] {
+        pending_.clear();
+        updatePending();
+    });
+    // History and privacy use the same local store.
+    auto *history = card(layouts[1], tr("Verlauf"));
+    historyList_ = new QListWidget;
+    history->addWidget(historyList_);
+    auto *hActions = new QHBoxLayout;
+    auto *hCopy = button(tr("Kopieren"));
+    auto *hDelete = button(tr("Löschen"));
+    hActions->addWidget(hCopy);
+    hActions->addWidget(hDelete);
+    history->addLayout(hActions);
+    connect(hCopy, &QPushButton::clicked, this, [this] {
+        if (auto *item = historyList_->currentItem())
+            QApplication::clipboard()->setText(item->data(Qt::UserRole + 1).toString());
+    });
+    connect(hDelete, &QPushButton::clicked, this, [this] {
+        if (auto *item = historyList_->currentItem()) {
+            QSqlQuery q(history_);
+            q.prepare("DELETE FROM diktat WHERE id = ?");
+            q.addBindValue(item->data(Qt::UserRole));
+            q.exec();
+            refreshHistory();
+        }
+    });
+    auto *recognition = card(layouts[2], tr("Erkennung"));
+    models_ = new QComboBox;
+    row(recognition, tr("Installierte Modelle"))->addWidget(models_);
+    activate_ = button(tr("Aktivieren"), "primary");
+    recognition->addWidget(activate_, 0, Qt::AlignRight);
+    connect(activate_, &QPushButton::clicked, this,
+            [this] { activateModel(models_->currentData().toString()); });
+    modelLanguages_ = button("");
+    row(recognition, tr("Sprachen"), tr("Eine oder mehrere auswählen"))->addWidget(modelLanguages_);
+    connect(modelLanguages_, &QPushButton::clicked, this, &Window::chooseLanguages);
+    row(recognition, tr("Beschleunigung"))->addWidget(label(tr("CPU")));
+    auto *warm = new QCheckBox(tr("Modell im Speicher halten"));
+    warm->setChecked(settings_.group("speech").value("keepLoaded").toBool());
+    recognition->addWidget(warm);
+    connect(warm, &QCheckBox::toggled, this, [this](bool on) { setOption("speech", "keepLoaded", on); });
+    auto *library = card(layouts[2], tr("Modellbibliothek"));
+    import_ = button(tr("Lokale Datei importieren"), "primary");
+    library->addWidget(import_);
+    connect(import_, &QPushButton::clicked, this, &Window::importModel);
+    library->addWidget(label(
+        tr("Modelle aus vertrauenswürdiger Quelle importieren. Ein lokaler Hash bestätigt keine Herkunft."),
+        "muted"));
+    auto *remove = button(tr("Inaktives Modell entfernen"));
+    library->addWidget(remove);
+    connect(remove, &QPushButton::clicked, this, [this] {
+        const auto id = models_->currentData().toString();
+        if (busy_ || id.isEmpty() || id == activeModel_)
+            return;
+        if (QMessageBox::question(this, tr("Modell entfernen"),
+                                  tr("Verwaltete Modelldatei wirklich löschen?")) == QMessageBox::Yes) {
+            QFile::remove(Settings::modelDirectory() + "/" + id);
+            refreshModels();
+        }
+    });
+    auto *catalogCard = card(layouts[2], tr("Weitere Modelle"));
+    auto *progress = new QProgressBar;
+    progress->setRange(0, 100);
+    progress->setValue(0);
+    catalogCard->addWidget(progress);
+    auto *stopDownload = button(tr("Download abbrechen"));
+    stopDownload->setEnabled(false);
+    catalogCard->addWidget(stopDownload);
+    connect(stopDownload, &QPushButton::clicked, &downloader_, &Downloader::cancel);
+    for (const auto &model : catalog()) {
+        auto *line = row(catalogCard, model.name, tr("Mehrsprachig · %1 MB").arg(model.bytes / 1000000));
+        auto *download = button(tr("Herunterladen"));
+        line->addWidget(download);
+        connect(download, &QPushButton::clicked, this, [this, model] {
+            if (downloader_.active())
+                return;
+            const auto directory = Settings::modelDirectory();
+            const auto description = tr("%1 (%2 MB) herunterladen?\nQuelle: Hugging Face\nZiel: %3")
+                                         .arg(model.name)
+                                         .arg(model.bytes / 1000000)
+                                         .arg(directory);
+            if (QMessageBox::question(this, tr("Modelldownload"), description) == QMessageBox::Yes)
+                downloader_.start(model, directory);
+        });
+    }
+    connect(&downloader_, &Downloader::progress, this, [progress, stopDownload](qint64 bytes, qint64 total) {
+        progress->setValue(int(bytes * 100 / total));
+        stopDownload->setEnabled(true);
+    });
+    connect(&downloader_, &Downloader::finished, this,
+            [this, progress, stopDownload](const QString &id, const QString &error) {
+                progress->setValue(error.isEmpty() ? 100 : 0);
+                stopDownload->setEnabled(false);
+                refreshModels();
+                if (!id.isEmpty())
+                    models_->setCurrentIndex(models_->findData(id));
+                notify(error.isEmpty() ? tr("Integritätsprüfung bestanden. Modell kann aktiviert werden.")
+                                       : error);
+            });
+    auto *dict = card(layouts[3], tr("Textregeln"));
+    auto *dictOn = new QCheckBox(tr("Ersetzungen anwenden"));
+    dictOn->setChecked(settings_.group("dictionary").value("enabled").toBool());
+    dict->addWidget(dictOn);
+    connect(dictOn, &QCheckBox::toggled, this, [this](bool on) { setOption("dictionary", "enabled", on); });
+    auto *rules = new QTableWidget(0, 3);
+    rules->setHorizontalHeaderLabels(
+        {tr("Erkannter Begriff"), tr("Ersetzen durch"), tr("Groß-/Kleinschreibung")});
+    rules->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    rules->setSelectionBehavior(QAbstractItemView::SelectRows);
+    rules->setMinimumHeight(190);
+    dict->addWidget(rules);
+    auto appendRule = [rules](const QString &from, const QString &to, bool sensitive) {
+        QSignalBlocker blocker(rules);
+        const int index = rules->rowCount();
+        rules->insertRow(index);
+        rules->setItem(index, 0, new QTableWidgetItem(from));
+        rules->setItem(index, 1, new QTableWidgetItem(to));
+        auto *item = new QTableWidgetItem;
+        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable | Qt::ItemIsSelectable);
+        item->setCheckState(sensitive ? Qt::Checked : Qt::Unchecked);
+        rules->setItem(index, 2, item);
+    };
+    for (const auto rule : settings_.group("dictionary").value("replacements").toArray()) {
+        const auto data = rule.toObject();
+        appendRule(data.value("from").toString(), data.value("to").toString(),
+                   data.value("caseSensitive").toBool());
+    }
+    auto *ruleActions = new QHBoxLayout;
+    auto *addRule = button(tr("Hinzufügen"));
+    auto *removeRule = button(tr("Entfernen"));
+    ruleActions->addWidget(addRule);
+    ruleActions->addWidget(removeRule);
+    dict->addLayout(ruleActions);
+    connect(addRule, &QPushButton::clicked, this, [rules, appendRule] {
+        if (rules->rowCount() < 100)
+            appendRule({}, {}, false);
+    });
+    connect(removeRule, &QPushButton::clicked, this, [rules] {
+        if (rules->currentRow() >= 0)
+            rules->removeRow(rules->currentRow());
+    });
+    auto collect = [rules] {
+        QJsonArray result;
+        for (int i = 0; i < rules->rowCount(); ++i)
+            result.append(QJsonObject{{"from", rules->item(i, 0)->text().trimmed()},
+                                      {"to", rules->item(i, 1)->text().trimmed()},
+                                      {"caseSensitive", rules->item(i, 2)->checkState() == Qt::Checked}});
+        return result;
+    };
+    auto *previewInput = new QLineEdit;
+    previewInput->setPlaceholderText(tr("Test: Secure Go"));
+    auto *previewResult = label(tr("Vorschau der Ersetzungen"), "muted");
+    dict->addWidget(previewInput);
+    dict->addWidget(previewResult);
+    auto showPreview = [collect, previewInput, previewResult] {
+        const auto config = collect();
+        previewResult->setText(validRules(config) ? replaceWords(previewInput->text(), config)
+                                                  : QObject::tr("Ungültige oder doppelte Begriffe."));
+    };
+    connect(previewInput, &QLineEdit::textChanged, this, showPreview);
+    connect(rules, &QTableWidget::itemChanged, this, showPreview);
+    auto *terms = card(layouts[3], tr("Fachbegriffe"));
+    auto *prompt = new QTextEdit(settings_.group("dictionary").value("terms").toString());
+    prompt->setPlaceholderText(tr("Ein Begriff pro Zeile"));
+    terms->addWidget(prompt);
+    auto *saveRules = button(tr("Anwenden"), "primary");
+    terms->addWidget(saveRules);
+    connect(saveRules, &QPushButton::clicked, this, [this, collect, prompt] {
+        const auto result = collect();
+        if (!validRules(result)) {
+            notify(tr("Leere, doppelte oder ungültige Textregel."));
+            return;
+        }
+        auto group = settings_.group("dictionary");
+        group["replacements"] = result;
+        group["terms"] = prompt->toPlainText().left(1024);
+        if (settings_.replace("dictionary", group))
+            notify(tr("Wörterbuch gespeichert."));
+        else
+            notify(settings_.error());
+    });
+    auto *keys = card(layouts[4], tr("Push-to-Talk"));
+    auto *shortcut = new QLineEdit(settings_.group("trigger").value("shortcut").toString());
+    shortcut->setPlaceholderText("F13");
+    row(keys, tr("Bevorzugte Taste"), tr("Zum Beispiel F13 nach gerätespezifischem Remapping"))
+        ->addWidget(shortcut);
+    auto *bind = button(tr("Globale Taste festlegen"), "primary");
+    keys->addWidget(bind);
+    connect(bind, &QPushButton::clicked, this, [this, shortcut] {
+        if (busy_ || controller_.active() || controller_.state() == State::Paused) {
+            notify(tr("Diktat zuerst beenden oder fortsetzen."));
+            return;
+        }
+        if (setOption("trigger", "shortcut", shortcut->text().trimmed()))
+            portal_.bind(shortcut->text().trimmed());
+    });
+    keys->addWidget(label(tr("Das Desktop-Portal entscheidet über die Freigabe. Die Seitentaste muss "
+                             "gegebenenfalls zuvor separat auf eine freie Funktionstaste abgebildet werden. "
+                             "Beide Ereignisse im realen Desktop prüfen."),
+                          "notice"));
+    // Audio and feedback.
+    auto *audio = card(layouts[5], tr("Mikrofon"));
+    microphones_ = new QComboBox;
+    microphones_->addItem(tr("Systemstandard"), "default");
+    if (!headless_)
+        for (const auto &mic : QMediaDevices::audioInputs())
+            microphones_->addItem(mic.description(), QString::fromLatin1(mic.id().toBase64()));
+    const auto selected = microphones_->findData(settings_.group("audio").value("deviceId").toString());
+    if (selected >= 0)
+        microphones_->setCurrentIndex(selected);
+    else
+        microphones_->addItem(tr("Gerät nicht verfügbar"),
+                              settings_.group("audio").value("deviceId").toString()),
+            microphones_->setCurrentIndex(microphones_->count() - 1);
+    row(audio, tr("Audioeingang"))->addWidget(microphones_);
+    connect(microphones_, &QComboBox::activated, this,
+            [this](int i) { setOption("audio", "deviceId", microphones_->itemData(i).toString()); });
+    meterBar_ = new QProgressBar;
+    meterBar_->setRange(0, 100);
+    audio->addWidget(meterBar_);
+    auto *meter = button(tr("Pegel testen"));
+    audio->addWidget(meter);
+    connect(meter, &QPushButton::clicked, this, [this] {
+        if (busy_ || controller_.active() || meter_)
+            return;
+        meter_ = capture_.start(device(), 10);
+        if (meter_)
+            meterDeadline_.start(10000);
+        else
+            notify(tr("Audioeingang nicht verfügbar."));
+        refresh();
+    });
+    auto *duration = new QSpinBox;
+    duration->setRange(10, 600);
+    duration->setSuffix(" s");
+    duration->setValue(settings_.group("audio").value("maxSeconds").toInt());
+    row(audio, tr("Aufnahmelimit"))->addWidget(duration);
+    connect(duration, &QSpinBox::valueChanged, this,
+            [this](int value) { setOption("audio", "maxSeconds", value); });
+    auto *feedback = card(layouts[5], tr("Rückmeldung"));
+    for (const auto &[key, caption] :
+         QList<QPair<QString, QString>>{{"startSound", tr("Startton")}, {"stopSound", tr("Stoppton")}}) {
+        auto *toggle = new QCheckBox(caption);
+        toggle->setChecked(settings_.group("feedback").value(key).toBool());
+        feedback->addWidget(toggle);
+        connect(toggle, &QCheckBox::toggled, this, [this, key](bool on) { setOption("feedback", key, on); });
+    }
+    auto *overlayToggle = new QCheckBox(tr("Aufnahme-Overlay"));
+    overlayToggle->setChecked(settings_.group("feedback").value("overlay").toBool());
+    feedback->addWidget(overlayToggle);
+    connect(overlayToggle, &QCheckBox::toggled, this,
+            [this](bool on) { setOption("feedback", "overlay", on); });
+    auto *overlayTest = button(tr("Overlay fünf Sekunden testen"));
+    feedback->addWidget(overlayTest);
+    connect(overlayTest, &QPushButton::clicked, this, [this] {
+        if (!controller_.active()) {
+            overlayFailed_ = false;
+            overlayMessage("test\n");
+            QTimer::singleShot(5000, this, [this] {
+                if (!controller_.active())
+                    overlayMessage("hide\n");
+            });
+        }
+    });
+    feedback->addWidget(
+        label(tr("LayerShellQt unter Wayland. Bei fehlender Funktion den Tray nutzen."), "muted"));
+    auto *output = card(layouts[6], tr("Einfügen"));
+    output->addWidget(label(
+        tr("Vorschau und bewusstes Kopieren. Optional kann die zweite globale Taste das Einfügen in einem "
+           "zugänglichen, editierbaren Feld anfordern. Die Integration bedarf eines Gerätetests."),
+        "notice"));
+    auto *grantOutput = button(tr("Tastatursimulation freigeben"));
+    output->addWidget(grantOutput);
+    connect(grantOutput, &QPushButton::clicked, this, [this] {
+        if (!focus_.start()) {
+            notify(tr("Fokusprüfung nicht verfügbar. Verwende Kopieren."));
+            return;
+        }
+        output_.authorize();
+    });
+    auto *revokeOutput = button(tr("Freigabe zurückziehen"));
+    output->addWidget(revokeOutput);
+    connect(revokeOutput, &QPushButton::clicked, this, [this] {
+        output_.close();
+        notify(tr("Textausgabe-Freigabe zurückgezogen."));
+    });
+    auto *externalTest = button(tr("Einfügetest vorbereiten"), "primary");
+    output->addWidget(externalTest);
+    connect(externalTest, &QPushButton::clicked, this, [this] {
+        if (controller_.active() || busy_ || !pending_.isEmpty())
+            return;
+        pending_ = tr("Diktattest – Grüße aus Köln");
+        expiry_.start(300000);
+        updatePending();
+        notify(tr("Wechsle in einen leeren Editor und lasse die zweite globale Taste los."));
+    });
+    auto *testOutput = button(tr("Unicode-Testtext kopieren"), "primary");
+    output->addWidget(testOutput);
+    connect(testOutput, &QPushButton::clicked, this, [this] {
+        QApplication::clipboard()->setText(tr("Diktattest – Grüße aus Köln"));
+        notify(tr("Füge den Testtext manuell in einem leeren externen Editor ein."));
+    });
+    auto *general = card(layouts[7], tr("Desktop"));
+    auto *close = new QCheckBox(tr("Beim Schließen im Systembereich behalten"));
+    close->setChecked(settings_.group("app").value("closeToTray").toBool());
+    general->addWidget(close);
+    connect(close, &QCheckBox::toggled, this, [this](bool on) { setOption("app", "closeToTray", on); });
+    auto *autostart = new QCheckBox(tr("Beim Anmelden starten"));
+    autostart->setChecked(settings_.group("app").value("autostart").toBool());
+    general->addWidget(autostart);
+    connect(autostart, &QCheckBox::toggled, this, [this, autostart](bool enabled) {
+        QString error;
+        const bool before = settings_.group("app").value("autostart").toBool();
+        if (controller_.active() || busy_ || !updateAutostart(enabled, error) ||
+            !setOption("app", "autostart", enabled)) {
+            QString ignored;
+            if (before != enabled && error.isEmpty())
+                updateAutostart(before, ignored);
+            QSignalBlocker blocker(autostart);
+            autostart->setChecked(before);
+            notify(error.isEmpty() ? tr("Autostart konnte nicht geändert werden.") : error);
+        }
+    });
+    auto *privacy = card(layouts[8], tr("Speicherung"));
+    auto *recordHistory = new QCheckBox(tr("Transkriptionsverlauf"));
+    recordHistory->setChecked(settings_.group("history").value("enabled").toBool());
+    privacy->addWidget(recordHistory);
+    connect(recordHistory, &QCheckBox::toggled, this, [this](bool on) {
+        if (setOption("history", "enabled", on))
+            refreshHistory();
+    });
+    auto *retention = new QComboBox;
+    for (int n : {1, 7, 30})
+        retention->addItem(tr("%1 Tage").arg(n), n);
+    retention->setCurrentIndex(
+        retention->findData(settings_.group("history").value("retentionDays").toInt()));
+    row(privacy, tr("Aufbewahrung"))->addWidget(retention);
+    connect(retention, &QComboBox::activated, this, [this, retention](int i) {
+        if (setOption("history", "retentionDays", retention->itemData(i).toInt()))
+            refreshHistory();
+    });
+    auto *deleteHistory = button(tr("Verlauf löschen"));
+    privacy->addWidget(deleteHistory);
+    connect(deleteHistory, &QPushButton::clicked, this, [this] {
+        if (history_.isOpen() && QMessageBox::question(this, tr("Verlauf löschen"),
+                                                       tr("Alle Einträge löschen?")) == QMessageBox::Yes) {
+            QSqlQuery(history_).exec("DELETE FROM diktat");
+            refreshHistory();
+        }
+    });
+    privacy->addWidget(
+        label(tr("Audio bleibt im Arbeitsspeicher. Verlauf wird lokal im Klartext gespeichert. Kopierte "
+                 "Texte können im KDE-Zwischenablageverlauf verbleiben."),
+              "muted"));
+    auto *diag = card(layouts[9], tr("Systemprüfung"));
+    diagnostics_ = label("");
+    diag->addWidget(diagnostics_);
+    auto *check = button(tr("Fähigkeiten prüfen"));
+    diag->addWidget(check);
+    connect(check, &QPushButton::clicked, this, &Window::refresh);
+    for (auto *layout : layouts)
+        layout->addStretch();
+    updatePending();
+}
+void Window::setupTray() {
+    if (!QSystemTrayIcon::isSystemTrayAvailable())
+        return;
+    tray_.setIcon(windowIcon());
+    auto *menu = new QMenu(this);
+    menu->addAction(tr("Einstellungen"), this, [this] {
+        showNormal();
+        raise();
+        activateWindow();
+    });
+    menu->addAction(tr("Pause / Fortsetzen"), this, &Window::togglePause);
+    menu->addAction(tr("Abbrechen"), this, &Window::cancel);
+    menu->addAction(tr("Ausstehendes Ergebnis"), this, [this] {
+        showNormal();
+        pages_->setCurrentIndex(0);
+        raise();
+        activateWindow();
+    });
+    menu->addAction(tr("Beenden"), this, [this] {
+        quitting_ = true;
+        cancel();
+        qApp->quit();
+    });
+    tray_.setContextMenu(menu);
+    tray_.show();
+    connect(&tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::Trigger) {
+            showNormal();
+            raise();
+            activateWindow();
+        }
+    });
+}
+void Window::overlayMessage(const QByteArray &message) {
+#ifdef PTD_LAYER_SHELL
+    if (overlayFailed_ || !QGuiApplication::platformName().startsWith("wayland"))
+        return;
+    if (overlay_.state() == QProcess::NotRunning) {
+        if (message == "hide\n")
+            return;
+        overlay_.setProgram(QCoreApplication::applicationFilePath());
+        overlay_.setArguments({"--overlay"});
+        overlay_.setStandardOutputFile(QProcess::nullDevice());
+        overlay_.setStandardErrorFile(QProcess::nullDevice());
+        overlay_.start();
+    }
+    if (overlay_.bytesToWrite() < 4096)
+        overlay_.write(message);
+#else
+    Q_UNUSED(message);
+#endif
+}
+void Window::notify(const QString &text) {
+    message_->setText(text);
+}
+void Window::refresh() {
+    const auto state = controller_.state();
+    const bool active = controller_.active().has_value();
+    const auto text = state == State::Paused      ? tr("Pausiert")
+                      : state == State::Recording ? tr("Aufnahme")
+                      : state == State::Starting  ? tr("Startet")
+                      : busy_                     ? tr("Beschäftigt")
+                      : ready_                    ? tr("Bereit")
+                                                  : tr("Einrichtung");
+    status_->setText(text);
+    if (state == State::Recording)
+        status_->setStyleSheet("background:#ffdfeb;color:#992d4f;");
+    else if (state == State::Paused || state == State::Setup)
+        status_->setStyleSheet("background:#fff0d6;color:#885b15;");
+    else
+        status_->setStyleSheet("");
+    tray_.setToolTip("PushToDictate · " + text);
+    pause_->setText(state == State::Paused ? tr("Fortsetzen") : tr("Pause"));
+    hold_->setText(state == State::Recording ? tr("● Aufnahme läuft")
+                   : busy_                   ? tr("Transkribiere …")
+                                             : tr("Zum Diktieren halten"));
+    if (!active)
+        hold_->setEnabled((internal_ && controller_.held()) ||
+                          (ready_ && !busy_ && !meter_ && state != State::Paused && pending_.isEmpty()));
+    for (QWidget *control : QList<QWidget *>{languages_, modelLanguages_, quickModels_, models_, activate_,
+                                             import_, microphones_})
+        control->setEnabled(!active && !busy_ && !meter_);
+    for (int i = 2; i < pages_->count() - 1; ++i)
+        pages_->widget(i)->setEnabled(!active && !busy_ && !meter_);
+    const auto language = displayLanguage(settings_.group("speech"));
+    languages_->setText(language + " ▾");
+    modelLanguages_->setText(language + " ▾");
+    diagnostics_->setText(
+        tr("Sitzung: %1\nQt: %2\nGlobalShortcuts: %3\nGlobale Bindung: %4\nAusgabe: "
+           "Vorschau / manuell kopieren\nBackend: CPU\nModell: %5")
+            .arg(QString::fromUtf8(qgetenv("XDG_SESSION_TYPE")), QString::fromLatin1(qVersion()),
+                 headless_ ? tr("Geräteprüfung im Headless-Test deaktiviert")
+                           : (portal_.available() ? tr("verfügbar") : tr("nicht verfügbar")),
+                 portal_.bound() ? tr("registriert (Gerätetest offen)") : tr("unbelegt"),
+                 activeModel_.isEmpty() ? tr("keines") : activeModel_.left(12)));
+}
+bool Window::setOption(const QString &group, const QString &key, const QJsonValue &value) {
+    if (controller_.active() || busy_) {
+        notify(tr("Änderungen während eines Diktats gesperrt."));
+        return false;
+    }
+    auto data = settings_.group(group);
+    data[key] = value;
+    if (!settings_.replace(group, data)) {
+        notify(settings_.error());
+        return false;
+    }
+    return true;
+}
+SpeechOptions Window::options() const {
+    SpeechOptions result;
+    const auto speech = settings_.group("speech");
+    for (const auto value : speech.value("languages").toArray())
+        result.languages << value.toString();
+    result.all = speech.value("languageMode").toString() == "auto";
+    result.keepLoaded = speech.value("keepLoaded").toBool();
+    const auto dict = settings_.group("dictionary");
+    if (dict.value("enabled").toBool())
+        result.prompt = dict.value("terms").toString().left(1024);
+    return result;
+}
+QAudioDevice Window::device() const {
+    const auto id = settings_.group("audio").value("deviceId").toString();
+    if (id == "default")
+        return QMediaDevices::defaultAudioInput();
+    for (const auto &mic : QMediaDevices::audioInputs())
+        if (QString::fromLatin1(mic.id().toBase64()) == id)
+            return mic;
+    return {};
+}
+void Window::begin(bool internal) {
+    if (!internal && focus_.snapshot().kind == FocusKind::Protected) {
+        notify(tr("Geschütztes Eingabefeld. Aufnahme verworfen."));
+        return;
+    }
+    if (busy_ || meter_ || !pending_.isEmpty()) {
+        notify(tr("Beschäftigt oder Vorschau noch offen."));
+        return;
+    }
+    if (controller_.held())
+        return;
+    internal_ = internal;
+    auto id = controller_.press();
+    if (!id)
+        return;
+    timedOut_ = false;
+    jobDictionary_ = settings_.group("dictionary");
+    cancelled_ = std::make_shared<std::atomic_bool>(false);
+    if (!capture_.start(device(), settings_.group("audio").value("maxSeconds").toInt()) ||
+        !controller_.started(*id)) {
+        cancel();
+        notify(tr("Mikrofon konnte nicht geöffnet werden."));
+        return;
+    }
+    elapsed_.start();
+    ticker_.start(40);
+    deadline_.start(settings_.group("audio").value("maxSeconds").toInt() * 1000);
+    wave_->recording(true);
+    if (settings_.group("feedback").value("startSound").toBool())
+        QApplication::beep();
+    notify(tr("Aufnahme läuft · Loslassen zum Beenden."));
+    refresh();
+}
+void Window::release(bool timedOut) {
+    if (!(timedOut ? controller_.limit() : controller_.release())) {
+        refresh();
+        return;
+    }
+    const auto id = *controller_.active();
+    deadline_.stop();
+    ticker_.stop();
+    wave_->recording(false);
+    auto audio = capture_.stop();
+    timedOut_ = timedOut;
+    busy_ = true;
+    const auto duration = elapsed_.elapsed();
+    if (settings_.group("feedback").value("stopSound").toBool())
+        QApplication::beep();
+    const auto config = options();
+    const auto cancellation = cancelled_;
+    notify(tr("Transkribiere …"));
+    if (settings_.group("feedback").value("overlay").toBool())
+        overlayMessage("processing\n");
+    refresh();
+    QMetaObject::invokeMethod(
+        engine_, [this, id, audio = std::move(audio), config, cancellation, duration]() mutable {
+            auto result = engine_->transcribe(audio, config, cancellation);
+            audio.bytes.fill('\0');
+            QMetaObject::invokeMethod(this, [this, id, result = std::move(result), duration] {
+                busy_ = false;
+                overlayMessage("hide\n");
+                if (!controller_.result(id)) {
+                    refresh();
+                    return;
+                }
+                if (!result.error.isEmpty())
+                    notify(result.error);
+                else if (result.text.isEmpty())
+                    notify(tr("Keine Sprache erkannt."));
+                else if (!internal_ && focus_.snapshot().kind == FocusKind::Protected) {
+                    notify(tr("Geschütztes Eingabefeld. Ergebnis verworfen."));
+                } else {
+                    auto transformed = result;
+                    transformed.text = applyDictionary(result.text);
+                    lastLanguage_ = result.language;
+                    languageLabel_->setText(
+                        tr("Sprache: %1 · %2 s").arg(result.language).arg(duration / 1000.0, 0, 'f', 1));
+                    if (internal_ && !timedOut_ && !result.uncertain) {
+                        test_->insertPlainText(transformed.text);
+                        saveHistory(transformed);
+                        notify(tr("Diktat im internen Testfeld übernommen."));
+                    } else {
+                        pending_ = transformed.text;
+                        expiry_.start(300000);
+                        updatePending();
+                        notify(result.uncertain ? tr("Sprache prüfen. Text zur Vorschau zurückgehalten.")
+                                                : tr("Text zur manuellen Übernahme bereit."));
+                    }
+                }
+                controller_.finish(id);
+                refresh();
+            });
+        });
+}
+void Window::cancel() {
+    overlayMessage("hide\n");
+    if (cancelled_)
+        cancelled_->store(true);
+    controller_.cancel();
+    deadline_.stop();
+    ticker_.stop();
+    capture_.discard();
+    wave_->recording(false);
+    notify(tr("Diktat abgebrochen."));
+    refresh();
+}
+void Window::togglePause() {
+    if (controller_.state() == State::Paused) {
+        controller_.resume(ready_);
+        notify(tr("Fortgesetzt. Globale Taste bei Bedarf erneut freigeben."));
+    } else {
+        cancel();
+        portal_.close();
+        output_.close();
+        focus_.invalidate();
+        controller_.pause();
+        notify(tr("Pausiert. Globale Belegung freigegeben."));
+    }
+    refresh();
+}
+void Window::chooseLanguages() {
+    if (busy_ || controller_.active())
+        return;
+    QDialog dialog(this);
+    dialog.setWindowTitle(tr("Diktatsprachen"));
+    dialog.resize(390, 500);
+    auto *layout = new QVBoxLayout(&dialog);
+    layout->addWidget(
+        label(tr("Eine Sprache festlegen oder mehrere für die automatische Erkennung auswählen.")));
+    auto *search = new QLineEdit;
+    search->setPlaceholderText(tr("Sprache suchen"));
+    layout->addWidget(search);
+    auto *all = new QCheckBox(tr("Alle automatisch erkennen"));
+    all->setChecked(options().all);
+    layout->addWidget(all);
+    auto *list = new QListWidget;
+    const auto selected = options().languages;
+    for (const auto &code : Engine::languages()) {
+        auto *item = new QListWidgetItem(localeName(code), list);
+        item->setData(Qt::UserRole, code);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(selected.contains(code) ? Qt::Checked : Qt::Unchecked);
+    }
+    layout->addWidget(list);
+    list->setEnabled(!all->isChecked());
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    buttons->button(QDialogButtonBox::Ok)->setText(tr("Übernehmen"));
+    buttons->button(QDialogButtonBox::Cancel)->setText(tr("Abbrechen"));
+    layout->addWidget(buttons);
+    auto validate = [&] {
+        bool any = false;
+        for (int i = 0; i < list->count(); ++i)
+            any |= list->item(i)->checkState() == Qt::Checked;
+        buttons->button(QDialogButtonBox::Ok)->setEnabled(any || all->isChecked());
+        list->setEnabled(!all->isChecked());
+    };
+    connect(all, &QCheckBox::toggled, &dialog, validate);
+    connect(list, &QListWidget::itemChanged, &dialog, validate);
+    connect(search, &QLineEdit::textChanged, &dialog, [list](const QString &text) {
+        for (int i = 0; i < list->count(); ++i)
+            list->item(i)->setHidden(!list->item(i)->text().contains(text, Qt::CaseInsensitive));
+    });
+    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    validate();
+    if (dialog.exec() != QDialog::Accepted)
+        return;
+    QJsonArray chosen;
+    for (int i = 0; i < list->count(); ++i)
+        if (list->item(i)->checkState() == Qt::Checked)
+            chosen.append(list->item(i)->data(Qt::UserRole).toString());
+    auto speech = settings_.group("speech");
+    speech["languageMode"] = all->isChecked() ? "auto" : "selected";
+    speech["languages"] = chosen;
+    if (activeModel_.isEmpty()) {
+        settings_.replace("speech", speech);
+        refresh();
+        return;
+    }
+    auto config = options();
+    config.all = all->isChecked();
+    config.languages.clear();
+    for (const auto v : chosen)
+        config.languages << v.toString();
+    const auto path = Settings::modelDirectory() + "/" + activeModel_;
+    busy_ = true;
+    refresh();
+    QMetaObject::invokeMethod(engine_, [this, path, config, speech] {
+        auto error = engine_->activate(path, config);
+        QMetaObject::invokeMethod(this, [this, error, speech] {
+            busy_ = false;
+            if (error.isEmpty()) {
+                if (!settings_.replace("speech", speech))
+                    notify(settings_.error());
+                else
+                    notify(tr("Sprachauswahl gespeichert."));
+            } else
+                notify(error);
+            refresh();
+        });
+    });
+}
+void Window::refreshModels() {
+    QSignalBlocker a(models_), b(quickModels_);
+    models_->clear();
+    quickModels_->clear();
+    quickModels_->addItem(tr("Modell auswählen"), QString());
+    for (const auto &info :
+         QDir(Settings::modelDirectory()).entryInfoList({"*.bin"}, QDir::Files | QDir::NoSymLinks)) {
+        const auto id = info.fileName();
+        QString name = id.left(12);
+        for (const auto &model : catalog())
+            if (model.id() == id)
+                name = model.name;
+        const auto text = name + QString(" · %1 MB").arg(info.size() / 1000000);
+        models_->addItem(text, id);
+        quickModels_->addItem(text, id);
+    }
+    quickModels_->setCurrentIndex(std::max(0, quickModels_->findData(activeModel_)));
+    if (models_->findData(activeModel_) >= 0)
+        models_->setCurrentIndex(models_->findData(activeModel_));
+}
+void Window::activateModel(const QString &id) {
+    if (id.isEmpty() || busy_ || controller_.active() ||
+        !QRegularExpression("^[a-f0-9]{64}\\.bin$").match(id).hasMatch())
+        return;
+    const auto path = Settings::modelDirectory() + "/" + id;
+    const auto config = options();
+    const auto previous = activeModel_;
+    busy_ = true;
+    notify(tr("Modell wird geprüft und geladen …"));
+    refresh();
+    QMetaObject::invokeMethod(engine_, [this, id, path, config, previous] {
+        auto error = engine_->activate(path, config);
+        QMetaObject::invokeMethod(this, [this, id, error, previous, config] {
+            if (error.isEmpty()) {
+                auto speech = settings_.group("speech");
+                speech["activeModelId"] = id;
+                if (settings_.replace("speech", speech)) {
+                    activeModel_ = id;
+                    ready_ = true;
+                    notify(tr("Modell aktiviert."));
+                } else {
+                    ready_ = false;
+                    notify(settings_.error());
+                }
+            } else
+                notify(error);
+            busy_ = false;
+            controller_.configure(ready_);
+            refreshModels();
+            refresh();
+        });
+    });
+}
+void Window::importModel() {
+    if (busy_ || controller_.active())
+        return;
+    const auto source = QFileDialog::getOpenFileName(this, tr("Whisper-Modell importieren"), {},
+                                                     tr("Whisper-Modell (*.bin)"));
+    if (source.isEmpty())
+        return;
+    const auto config = options();
+    const auto directory = Settings::modelDirectory();
+    busy_ = true;
+    notify(tr("Modelldatei wird kopiert und geprüft …"));
+    refresh();
+    QMetaObject::invokeMethod(engine_, [this, source, directory, config] {
+        QString error;
+        auto id = engine_->importModel(source, directory, config, error);
+        QMetaObject::invokeMethod(this, [this, id, error] {
+            busy_ = false;
+            refreshModels();
+            notify(error.isEmpty() ? tr("Modell importiert. Zum Aktivieren auswählen.") : error);
+            if (!id.isEmpty())
+                models_->setCurrentIndex(models_->findData(id));
+            refresh();
+        });
+    });
+}
+void Window::confirmOutput() {
+    if (pending_.isEmpty() || busy_ || controller_.active())
+        return;
+    if (!output_.authorized()) {
+        notify(tr("Tastatursimulation nicht freigegeben. Text bleibt in der Vorschau."));
+        return;
+    }
+    const auto target = focus_.snapshot();
+    if (target.kind == FocusKind::Protected) {
+        pending_.clear();
+        updatePending();
+        notify(tr("Geschütztes Ziel. Ergebnis verworfen."));
+        return;
+    }
+    if (target.kind != FocusKind::Editable || QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier) {
+        notify(tr("Ziel oder Tastenzustand nicht bestätigt. Bitte manuell kopieren."));
+        return;
+    }
+    QApplication::clipboard()->setText(pending_);
+    if (!QApplication::clipboard()->ownsClipboard() || !focus_.unchanged(target)) {
+        notify(tr("Zwischenablage oder Fokus unklar. Kein Einfügen ausgelöst."));
+        return;
+    }
+    const bool sent = output_.requestPaste();
+    pending_.clear();
+    updatePending();
+    notify(sent ? tr("Einfügen angefordert. Übernahme im Zielfeld prüfen.")
+                : tr("Ausgang der Einfügeanforderung unbekannt. Keine Wiederholung."));
+}
+void Window::updatePending() {
+    if (pendingFrame_)
+        pendingFrame_->setVisible(!pending_.isEmpty());
+    pendingLabel_->setText(pending_.isEmpty() ? tr("Keine ausstehende Vorschau.") : pending_);
+    copyPending_->setEnabled(!pending_.isEmpty());
+    discardPending_->setEnabled(!pending_.isEmpty());
+    if (pending_.isEmpty())
+        expiry_.stop();
+    if (hold_)
+        refresh();
+}
+QString Window::applyDictionary(const QString &text) const {
+    return jobDictionary_.value("enabled").toBool()
+               ? replaceWords(text, jobDictionary_.value("replacements").toArray())
+               : text;
+}
+void Window::refreshHistory() {
+    const auto config = settings_.group("history");
+    if (!history_.isOpen()) {
+        const auto path =
+            QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/history.sqlite";
+        if (!config.value("enabled").toBool() && !QFile::exists(path))
+            return;
+        history_ = QSqlDatabase::addDatabase("QSQLITE", "history");
+        history_.setDatabaseName(path);
+        if (!history_.open()) {
+            notify(tr("Verlauf konnte nicht geöffnet werden."));
+            return;
+        }
+        QFile::setPermissions(path, QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        QSqlQuery(history_).exec(
+            "CREATE TABLE IF NOT EXISTS diktat (id INTEGER PRIMARY KEY, created TEXT NOT NULL, text TEXT NOT "
+            "NULL, language TEXT NOT NULL, model TEXT NOT NULL)");
+    }
+    QSqlQuery prune(history_);
+    prune.prepare("DELETE FROM diktat WHERE created < ?");
+    prune.addBindValue(QDateTime::currentDateTimeUtc()
+                           .addDays(-std::clamp(config.value("retentionDays").toInt(7), 1, 30))
+                           .toString(Qt::ISODate));
+    prune.exec();
+    historyList_->clear();
+    QSqlQuery query("SELECT id, created, text, language FROM diktat ORDER BY id DESC", history_);
+    while (query.next()) {
+        auto *item = new QListWidgetItem(query.value(1).toString() + " · " + query.value(3).toString() +
+                                             "\n" + query.value(2).toString(),
+                                         historyList_);
+        item->setData(Qt::UserRole, query.value(0));
+        item->setData(Qt::UserRole + 1, query.value(2));
+    }
+}
+void Window::saveHistory(const SpeechResult &result) {
+    if (!settings_.group("history").value("enabled").toBool())
+        return;
+    refreshHistory();
+    if (!history_.isOpen())
+        return;
+    QSqlQuery query(history_);
+    query.prepare("INSERT INTO diktat(created,text,language,model) VALUES(?,?,?,?)");
+    query.addBindValue(QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    query.addBindValue(result.text);
+    query.addBindValue(result.language);
+    query.addBindValue(activeModel_);
+    if (!query.exec())
+        notify(tr("Verlauf konnte nicht gespeichert werden."));
+    refreshHistory();
+}
+void Window::closeEvent(QCloseEvent *event) {
+    if (!quitting_ && tray_.isVisible() && settings_.group("app").value("closeToTray").toBool()) {
+        hide();
+        event->ignore();
+    } else {
+        cancel();
+        qApp->quit();
+        event->accept();
+    }
+}
+void Window::keyPressEvent(QKeyEvent *event) {
+    if (event->key() == Qt::Key_Escape) {
+        cancel();
+        event->accept();
+        return;
+    }
+    QMainWindow::keyPressEvent(event);
+}
+} // namespace ptd

@@ -1,0 +1,95 @@
+#pragma once
+#include "audio/capture.h"
+#include "controller.h"
+#include "models/catalog.h"
+#include "platform/linux/focus.h"
+#include "platform/linux/output.h"
+#include "platform/linux/portal.h"
+#include "speech/engine.h"
+#include "storage/settings.h"
+#include <QElapsedTimer>
+#include <QJsonArray>
+#include <QMainWindow>
+#include <QProcess>
+#include <QSqlDatabase>
+#include <QSystemTrayIcon>
+#include <QThread>
+#include <QTimer>
+class QLabel;
+class QPushButton;
+class QTextEdit;
+class QComboBox;
+class QStackedWidget;
+class QProgressBar;
+class QListWidget;
+class QCheckBox;
+class QFrame;
+namespace ptd {
+class Wave;
+class Window : public QMainWindow {
+    Q_OBJECT
+  public:
+    explicit Window(bool headless = false, QWidget *parent = nullptr);
+    ~Window() override;
+
+  protected:
+    void closeEvent(QCloseEvent *event) override;
+    void keyPressEvent(QKeyEvent *event) override;
+
+  private:
+    void setupUi();
+    void setupTray();
+    void notify(const QString &text);
+    void refresh();
+    void begin(bool internal);
+    void release(bool timedOut = false);
+    void cancel();
+    void togglePause();
+    void chooseLanguages();
+    void activateModel(const QString &id);
+    void importModel();
+    void refreshModels();
+    void refreshHistory();
+    void saveHistory(const SpeechResult &result);
+    QString applyDictionary(const QString &text) const;
+    SpeechOptions options() const;
+    QAudioDevice device() const;
+    void updatePending();
+    void overlayMessage(const QByteArray &message);
+    void confirmOutput();
+    bool setOption(const QString &group, const QString &key, const QJsonValue &value);
+    Settings settings_;
+    Controller controller_;
+    Capture capture_;
+    Portal portal_;
+    FocusGuard focus_;
+    OutputPortal output_;
+    Downloader downloader_;
+    QThread worker_;
+    Engine *engine_ = nullptr;
+    QTimer ticker_, deadline_, expiry_, meterDeadline_;
+    QElapsedTimer elapsed_;
+    QSystemTrayIcon tray_;
+    QProcess overlay_;
+    float recentPeak_ = 0;
+    bool overlayFailed_ = false;
+    QSqlDatabase history_;
+    bool headless_ = false;
+    bool busy_ = false, ready_ = false, internal_ = false, timedOut_ = false, meter_ = false,
+         quitting_ = false;
+    QString activeModel_, pending_, lastLanguage_;
+    QJsonObject jobDictionary_;
+    std::shared_ptr<std::atomic_bool> cancelled_;
+    QLabel *status_ = nullptr, *message_ = nullptr, *clock_ = nullptr, *pendingLabel_ = nullptr,
+           *diagnostics_ = nullptr, *languageLabel_ = nullptr;
+    QPushButton *hold_ = nullptr, *pause_ = nullptr, *languages_ = nullptr, *modelLanguages_ = nullptr,
+                *copyPending_ = nullptr, *discardPending_ = nullptr, *activate_ = nullptr, *import_ = nullptr;
+    QTextEdit *test_ = nullptr;
+    QFrame *pendingFrame_ = nullptr;
+    QStackedWidget *pages_ = nullptr;
+    QComboBox *models_ = nullptr, *quickModels_ = nullptr, *microphones_ = nullptr;
+    QProgressBar *meterBar_ = nullptr;
+    QListWidget *historyList_ = nullptr;
+    Wave *wave_ = nullptr;
+};
+} // namespace ptd

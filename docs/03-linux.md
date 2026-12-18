@@ -1,0 +1,34 @@
+# 03 · Debian 13, KDE Plasma und Wayland
+
+## L1 · Machbarkeit vor UI-Ausbau prüfen
+
+Sitzungstyp, Plasma-Version, Qt-Plattform, Geräteeigenschaften und verfügbare Desktop-Schnittstellen zur Laufzeit ermitteln. Keine festen event-Nummern. Die folgenden Wege sind zu prüfende Entwicklungsoptionen. Ein funktionierender Shortcut allein belegt weder das Loslassen noch die Unterdrückung der Standardaktion.
+
+### Probe A · Seitentaste
+
+1. Kleines Diagnoseprogramm ohne Mikrofon bauen. Nur das bewusst ausgewählte Zeigegerät beobachten. Ausgabe auf Zeitpunkt, gedrückt, freigegeben und ausgewählte Taste begrenzen. Keine Tastaturprotokolle.
+2. Beide Seitentasten der Logitech-Bluetooth-Maus prüfen. BTN_SIDE und BTN_EXTRA sind Kandidaten. Tatsächliche Codes lernen. Andere Geräte mit gleicher Taste ignorieren. Nach Bluetooth-Neuverbindung stabile Zuordnung prüfen. Bei Mehrdeutigkeit Auswahl verlangen.
+3. Bevorzugt eine vom Desktop oder einem vorhandenen Remapper unterstützte Zuordnung der Seitentaste zu einer freien Taste wie F13 testen. Globales Shortcut-Portal oder KDE-Integration nur nach Nachweis von Aktivierung und Freigabe verwenden. Konflikte und erforderliche Nutzerfreigaben anzeigen.
+4. Falls nötig gerätespezifischen libevdev-Adapter prüfen. Reines Mitlesen unterdrückt die Standardaktion nicht. Ein exklusiver Zugriff betrifft das ganze Gerät. Daher nur mit separatem, eng begrenztem Helfer und geprüftem Weiterleiten aller übrigen Ereignisse über ein virtuelles Zeigegerät erwägen. Eigenes virtuelles Gerät ausschließen. Keine pauschale Freigabe aller Eingabegeräte.
+5. Vor einem exklusiven Test zweiten Bedienweg, harte Testfrist und automatisches Freigeben bei Verbindungsverlust sicherstellen. Bei Tod der UI, Pause, Sperre oder verlorenem Heartbeat Zugriff sofort lösen. Kein Griff auf kombinierte Tastaturgeräte. Bei fehlender sicherer Lösung externe Zuordnung und Tastenkürzel anbieten.
+6. Im Browser mit vorhandenem Vor- und Zurückverlauf zehnmal halten und lösen. Navigation muss ausbleiben. Klick, Scrollen und Bewegung müssen erhalten bleiben. Nach Pause normale Tastenfunktion prüfen.
+
+Bei Tastenkombination startet die letzte erforderliche Taste. Freigabe eines Bestandteils beendet die Aufnahme. Erst nach Freigabe aller beteiligten Tasten erneut scharf schalten. Wiederholungen ignorieren. Esc nur während aktiver Aufträge beanspruchen. Nicht exklusiv verfügbare Bindungen klar markieren.
+
+### Probe B · Ausgabe ohne Whisper
+
+Mit einem festen Unicode-Testtext in Kate, einem Browser-Textfeld und einem Electron-Editor prüfen. Zuerst über eine vom Nutzer freigegebene Desktop-Schnittstelle einfügen. Alternativ Zwischenablage plus simuliertes Einfügekürzel testen. Qt-Clipboard und bei Bedarf wl-clipboard separat im Hintergrundbetrieb prüfen. Für Tastensimulation Desktop-Portal bevorzugen. uinput nur als gesondert eingerichtete Alternative mit minimalem Funktionsumfang. Kein beliebiger Tastaturbefehl über den Helfer.
+
+- Beim Start Zielreferenz und Änderungszähler erfassen. Vor Ausgabe erneut validieren. Fensteridentität allein erkennt den Wechsel zwischen zwei Feldern im selben Fenster nicht. Prüfen, ob ein Eingabemethoden-Kontext oder eine zugängliche Fokusreferenz das Feld zuverlässig identifiziert. Keine Feldinhalte lesen.
+- Bei Fokuswechsel, unbekanntem Ziel, erkannter Passworteingabe, Sperre oder verlorener Freigabe keine automatische Ausgabe. Bei Sperre oder erkanntem Passwort Ergebnis verwerfen. Sonst Ergebnis zur manuellen Übernahme anbieten. Bei Rückkehr zum alten Ziel keine verspätete Automatik.
+- Falls die Sitzung kein zuverlässiges Feldsignal bietet, als begrenzten Modus eine bewusst ausgelöste Übernahme per zweiter globaler Taste anbieten. Diesen Modus im Prüfprotokoll getrennt ausweisen. Keine Garantie für beliebige Wayland-Anwendungen geben.
+- Modifikatortasten vor Ausgabe freigeben lassen. Nach 1 s abbrechen und Vorschau anbieten. Ziel danach erneut prüfen. Nur Klartext übertragen. Kein Fokuswechsel zur eigenen UI. Kein mehrfaches Einfügen bei unklarem Empfang.
+- Strg+V als Standard. Strg+Umschalt+V für ausdrücklich eingerichtete Terminalprofile. In Terminals standardmäßig Vorschau mit manueller Freigabe wegen möglicher Befehlsausführung. Keine automatische Übertragung von Zeilenumbrüchen dorthin.
+- Zwischenablage bei aktivierter Wiederherstellung nur für sicher kopierbare Klartextinhalte sichern. Bei komplexen Formaten vorher Vorschau anbieten. Nur wiederherstellen, wenn der Inhalt weiterhin dem eigenen Schreibvorgang gehört und der Abruf ausreichend belegt ist. Ein Timer allein belegt keinen Abruf. Bei Unsicherheit warnen. Neuere Kopien anderer Anwendungen nie überschreiben.
+- Bei unbekanntem Ausgang „Einfügen angefordert“ melden. Eine gesendete Tastenkombination beweist keine Übernahme. Zwischen Fokusprüfung und Eingabe kann sich das Ziel ändern. Diese Grenze dokumentieren.
+
+### Quellen für die Implementierung
+
+[Linux-Ereignisse](https://docs.kernel.org/input/event-codes.html) · [uinput](https://docs.kernel.org/input/uinput.html) · [Qt Clipboard](https://doc.qt.io/qt-6/qclipboard.html) · [Debian wl-clipboard](https://packages.debian.org/trixie/wl-clipboard) · [GlobalShortcuts](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.GlobalShortcuts.html)
+
+Verfügbarkeit auf dem Zielgerät separat nachweisen. Nur den tatsächlich getesteten Pfad als unterstützt ausweisen.

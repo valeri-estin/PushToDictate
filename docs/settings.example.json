@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 2,
+  "app": {"autostart": false, "startHidden": false, "closeToTray": true},
+  "trigger": {"kind": "unbound", "deviceId": null, "codes": [], "escapeCancel": true},
+  "audio": {"deviceId": "default", "maxSeconds": 120},
+  "speech": {"activeModelId": null, "languageMode": "selected", "languages": ["de", "en", "it"], "backend": "cpu", "keepLoaded": true},
+  "feedback": {"startSound": false, "stopSound": false, "volumePercent": 35, "overlay": true, "position": "top-center"},
+  "output": {"mode": "preview", "shortcut": "Ctrl+V", "restoreClipboard": false, "terminalPreview": true},
+  "dictionary": {"enabled": false, "terms": [], "replacements": []},
+  "history": {"enabled": false, "retentionDays": 7}
+}

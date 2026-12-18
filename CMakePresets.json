@@ -1,0 +1,1 @@
+{"version": 6, "configurePresets": [{"name":"dev","generator":"Ninja","binaryDir":"${sourceDir}/build","cacheVariables":{"CMAKE_BUILD_TYPE":"RelWithDebInfo","BUILD_TESTING":"ON"}},{"name":"core","inherits":"dev","binaryDir":"${sourceDir}/build-core","cacheVariables":{"PTD_CORE_ONLY":"ON"}}]}
