@@ -5,4 +5,5 @@ Comment=Lokale Spracherkennung
 Exec=pushtodictate
 Icon=audio-input-microphone
 Terminal=false
+StartupNotify=true
 Categories=Utility;Accessibility;

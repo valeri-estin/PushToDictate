@@ -33,6 +33,12 @@ format:
 # Install the native application under the current user's home directory.
 install: build
     cmake --install build --prefix "$HOME/.local" --component app
+# Add an application-menu launcher for the current project build.
+install-launcher:
+    bash tools/desktop-launcher.sh build/pushtodictate packaging/dev.estin.PushToDictate.desktop
+# Remove the managed application-menu launcher.
+uninstall-launcher:
+    bash tools/desktop-launcher.sh --remove
 # Install the already built Fcitx5 add-on (administrator password required).
 install-fcitx5:
     test -s build/libpushtodictate-fcitx5.so || { echo 'Build the Fcitx5 add-on with just build first.'; exit 1; }

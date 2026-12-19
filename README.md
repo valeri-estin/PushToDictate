@@ -77,3 +77,7 @@ Fcitx5 provides the direct commit without clipboard use. Unknown, changed or pro
 ## Start automatically in the background
 
 In **Allgemein**, enable **Beim Anmelden starten**, **Beim Anmelden im Hintergrund starten**, and **Beim Schließen im Systembereich behalten**. PushToDictate adds its managed KDE autostart entry and starts without opening the main window at login after a model and global shortcut are configured, provided the system tray is available. You can reopen it from the tray icon or launch the desktop application again. The tray menu's **Beenden** action exits the process. A manual launch still opens the main window.
+
+## Launch from the KDE application menu
+
+Run `just install-launcher` once after building the application. This installs a per-user desktop entry with an absolute path to the project's current `build/pushtodictate` executable. Open **PushToDictate** from the KDE application menu or search for it in KRunner. You can pin the launcher to the taskbar or favorites. Subsequent builds are available through the same launcher; `just uninstall-launcher` removes the managed menu entry. The separate `just install` workflow remains available for an installed executable.
