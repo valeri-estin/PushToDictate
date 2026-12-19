@@ -28,7 +28,7 @@ The first build fetches whisper.cpp v1.7.6 at the pinned commit. It never fetche
 2. In **Modelle**, choose a local trusted Whisper `.bin` file to import, or explicitly start a catalog download. Select the imported model and click **Aktivieren**. Start with Small multilingual; Tiny can be used to explore performance. When the library is empty, the selection and activation controls are disabled and the recommended download is offered directly. The newly downloaded model is selected for explicit activation.
 3. In **Diktat**, hold **Zum Diktieren halten**, speak, release, and check the internal field. German is the default. Use **Sprachen** to configure English/Italian or other available codes.
 4. In **Tastenbelegung**, click **Globale Taste festlegen**. In the KDE shortcut settings, assign a key to **Zum Diktieren halten** and click **Anwenden**. The assigned key appears in PushToDictate. Use **Taste testen (ohne Mikrofon)** to verify press and release, then return to **Diktat** and hold the key to record. A previous development build may have left `token_ptd_…` components in KDE; if the same key is still assigned to the old PushToDictate action, choose **Reassign** once for the new stable component. A mouse-side-button-to-F13 remapper is a separate manual experiment, not installed by this application.
-5. In **Textausgabe**, click **Tastatursimulation freigeben** and authorize keyboard input in the KDE portal. Click **Einfügetest vorbereiten**, focus an empty Kate or other editor field, then briefly hold and release your dictation key. This sends only the fixed Unicode test text and never opens the microphone. If it appears correctly, return to Textausgabe and click **Test erfolgreich · automatisch einfügen aktivieren**. Further dictations request Ctrl+V automatically when AT-SPI confirms the original editable target is unchanged. The KDE clipboard manager is used if Qt cannot own the background clipboard. If the target, clipboard or permission cannot be validated, the text stays in the visible preview. New dictations remain possible and additional withheld text is appended until copied, discarded or expired. The **Nur kopieren** mode is also available. A global dictation begun on the app's Diktat page goes to the internal test field.
+5. In **Textausgabe**, choose an output adapter. For Fcitx5 direct output, follow the [Fcitx5 setup](#optional-fcitx5-direct-text-output) below. For the desktop portal, click **Tastatursimulation freigeben** and authorize keyboard input in the KDE dialog. Click **Einfügetest vorbereiten**, focus an empty Kate or other editor field, then briefly hold and release your dictation key. This sends only the fixed Unicode test text. If it appears correctly, return to Textausgabe and click **Test erfolgreich · automatisch einfügen aktivieren**. Verify that **Ausgabemodus** displays **Automatisch einfügen**. The desktop portal requests Ctrl+V when the original editable AT-SPI target is still valid, using the KDE clipboard manager if needed. If output cannot be validated, the text stays in the visible preview. Further dictations remain possible, and withheld text is appended until copied, discarded or expired. The **Nur kopieren** mode is also available. A global dictation begun on the app's Diktat page goes to the internal test field.
 6. In **Audio**, test the activity overlay. It uses an optional LayerShellQt child process and falls back to tray status if unavailable.
 
 The application needs only ordinary user permissions. Portal dialogs may request shortcuts and keyboard simulation; they are revocable. Never run the application as root or add the account to the `input` group for this project. Models and transcripts are not sent to a service.
@@ -50,4 +50,26 @@ The application needs only ordinary user permissions. Portal dialogs may request
 
 ## Optional Fcitx5 direct text output
 
-For Chromium/Electron targets that expose a suitable input-method context, install `fcitx5`, `fcitx5-config-qt`, `fcitx5-frontend-qt6`, `fcitx5-frontend-gtk3`, `fcitx5-frontend-gtk4` and `libfcitx5core-dev`. Build with `just build`, install the optional add-on with `just install-fcitx5`, select Fcitx 5 in KDE's virtual keyboard settings, then choose **Fcitx5 verbinden · direkte Textausgabe** and complete the fixed text insertion test. The Portal output remains selectable. See [Fcitx5 setup and rollback](docs/06-setup.md#optionale-direkte-textausgabe-über-fcitx5) for the full procedure.
+The optional Fcitx5 adapter commits text through the active input-method context. Fixed-text insertion has been confirmed in Brave and Codex on the target KDE Wayland session. Complete the following setup once:
+
+1. Install the additional Debian packages:
+
+   ```sh
+   sudo apt install fcitx5 fcitx5-config-qt fcitx5-frontend-qt6 fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 libfcitx5core-dev
+   ```
+
+2. From the project directory, build and install the add-on:
+
+   ```sh
+   just build
+   just install-fcitx5
+   ```
+
+   The installation command requires administrator rights and verifies that the installed library matches the new build.
+
+3. Open KDE System Settings and search for **Virtuelle Tastatur** (Virtual Keyboard). Select **Fcitx 5**, then click **Anwenden**. After updating the add-on, select **Keine** (None), apply, select **Fcitx 5** again, and apply to load the updated library.
+4. Restart PushToDictate using `./build/pushtodictate`. Open **Textausgabe**, click **Fcitx5 verbinden · direkte Textausgabe**, and check that the status shows **Fcitx5 verbunden**.
+5. Click **Einfügetest vorbereiten**, focus an empty text field in your intended external application, and briefly press and release the dictation key. Confirm that the fixed Unicode test text appears.
+6. Return to **Textausgabe**, click **Test erfolgreich · automatisch einfügen aktivieren**, and verify that **Ausgabemodus** reads **Automatisch einfügen**. Now focus an external text field, hold the configured key, dictate, and release it.
+
+Fcitx5 provides the direct commit without clipboard use. Unknown, changed or protected input contexts retain the existing safe output handling. To switch output back to the desktop portal, click **Tastatursimulation freigeben** and repeat the insertion test. See [Fcitx5 setup and rollback](docs/06-setup.md#optionale-direkte-textausgabe-über-fcitx5) for removal and further target-specific checks.

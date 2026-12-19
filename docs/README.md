@@ -6,7 +6,7 @@ Halte eine Seitentaste gedrückt, sprich und lasse los. Die Anwendung schreibt d
 
 ## Einstieg
 
-Entpacke das Archiv im Projektstamm. Bei vorhandenem docs/ die Dateien einzeln zusammenführen. Keine Projektdateien überschreiben. Diese Dokumente sind ein Entwicklungsauftrag. Sie enthalten keine fertige Anwendung und keine Modellgewichte.
+Die [Projekt-README](../README.md) beschreibt die vollständige Installation, den Start und die Einrichtung der nativen Anwendung. Diese Dokumente ergänzen die Anleitung um die verbindliche Produktspezifikation, Architektur, Implementierungsplanung und Abnahme. Modellgewichte werden bei Bedarf über die Anwendung installiert oder importiert.
 
 1. [Auftrag für Codex](CODEX.md) enthält den kopierbaren Startprompt.
 2. [Produkt und Oberfläche](01-produkt.md) legt Verhalten und Voreinstellungen fest.
