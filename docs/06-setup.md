@@ -34,3 +34,20 @@ Codex muss die Zielbefehle an das Repository anpassen und tatsächlich ausführe
 ## Erste lokale Abnahme
 
 In Kate „Anfang | Ende“ eingeben und den senkrechten Strich markieren. Seitentaste halten, „Grüße aus Hannover“ sprechen, loslassen. Erwartet wird ein einzelner erkannter Text zwischen Anfang und Ende. Satzzeichen dürfen abweichen. Mit zweitem Modell wiederholen. Danach im Browser mit Verlauf und schließlich mit absichtlichem Feldwechsel wiederholen. Ergebnisse in [09-protokoll.md](09-protokoll.md) eintragen.
+
+## Optionale direkte Textausgabe über Fcitx5
+
+Die bisherige Portal-Ausgabe bleibt als auswählbarer Ausgabeweg erhalten. Das Fcitx5-Add-on läuft im bereits vom Desktop gestarteten Eingabemethodenprozess des Benutzers und benötigt keine Geräteberechtigungen oder Root-Rechte zur Laufzeit.
+
+1. Auf Debian 13 die zusätzlichen Pakete installieren:
+
+   ```sh
+   sudo apt install fcitx5 fcitx5-config-qt fcitx5-frontend-qt6 fcitx5-frontend-gtk3 fcitx5-frontend-gtk4 libfcitx5core-dev
+   ```
+
+2. Im Projektverzeichnis `just build` ausführen, sofern das aktuelle Add-on noch nicht gebaut ist. `just install-fcitx5` installiert die gemeinsame Bibliothek und die Add-on-Beschreibung mit Administratorrechten in die Debian-Fcitx5-Verzeichnisse. Die übrige Anwendung läuft unverändert unter dem Benutzerkonto.
+3. Die KDE-Systemeinstellungen öffnen und nach **Virtuelle Tastatur** suchen (direkt: `systemsettings kcm_virtualkeyboard`). **Fcitx 5** auswählen und **Anwenden**. Wenn Fcitx5 bereits läuft, erst die bisherige Eingabemethode lösen und dann Fcitx 5 erneut auswählen, damit das installierte Add-on geladen wird. KWin muss die Eingabemethode starten.
+4. PushToDictate neu starten. Unter **Textausgabe** auf **Fcitx5 verbinden · direkte Textausgabe** klicken. Der Status muss **Fcitx5 verbunden** anzeigen. Anschließend den normalen Einfügetest mit der Diktattaste in einem leeren Eingabefeld ausführen. Erst das sichtbare Testergebnis bestätigen, dann ein echtes Diktat versuchen. Kate, Brave und Codex einzeln testen; eine verbundene Eingabemethode gewährleistet noch keinen Eingabekontext in jeder Anwendung.
+5. Falls native Chromium-/Electron-Anwendungen keinen Eingabekontext bereitstellen, separat deren Wayland-IME-Unterstützung prüfen. Der jeweils zugängliche Portal- oder Vorschaupfad bleibt nutzbar. Die Fcitx5-Dokumentation beschreibt die Desktop- und Toolkit-Unterschiede: [Using Fcitx 5 on Wayland](https://fcitx-im.org/wiki/Special:MyLanguage/Using_Fcitx_5_on_Wayland).
+
+Rückbau: In PushToDictate **Freigabe zurückziehen** oder **Tastatursimulation freigeben** auswählen, in KDE die zuvor verwendete virtuelle Tastatur wiederherstellen und `just uninstall-fcitx5` ausführen. Falls Fcitx5 weiterhin genutzt wird, dessen Eingabemethodenprozess anschließend neu starten. Der Befehl entfernt ausschließlich das PushToDictate-Add-on und seine Beschreibung; die Fcitx5-Systempakete können für andere Anwendungen installiert bleiben.

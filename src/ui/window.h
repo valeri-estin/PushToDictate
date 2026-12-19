@@ -2,6 +2,7 @@
 #include "audio/capture.h"
 #include "controller.h"
 #include "models/catalog.h"
+#include "platform/linux/fcitx_output.h"
 #include "platform/linux/focus.h"
 #include "platform/linux/output.h"
 #include "platform/linux/portal.h"
@@ -60,7 +61,10 @@ class Window : public QMainWindow {
     Q_SLOT void queuePreview(const QString &text);
     bool copyForOutput(const QString &text);
     bool prepareFocus();
+    bool usesFcitx() const;
+    bool outputAuthorized() const;
     QString attemptPaste(const QString &text, const FocusSnapshot &target);
+    QString attemptDirect(const QString &text, const DirectTarget &target, bool &discard);
     void refreshOutput();
     void overlayMessage(const QByteArray &message);
     void confirmOutput();
@@ -72,6 +76,7 @@ class Window : public QMainWindow {
     Portal portal_;
     FocusGuard focus_;
     OutputPortal output_;
+    FcitxOutput fcitx_;
     Downloader downloader_;
     QThread worker_;
     Engine *engine_ = nullptr;
@@ -85,6 +90,8 @@ class Window : public QMainWindow {
     bool outputTestActive_ = false, outputTestPressed_ = false, outputTestRequested_ = false;
     bool outputToTestField_ = false;
     FocusSnapshot jobTarget_, outputTestTarget_;
+    DirectTarget jobDirectTarget_, outputTestDirectTarget_;
+    bool jobUsesFcitx_ = false, testUsesFcitx_ = false;
     QSqlDatabase history_;
     bool headless_ = false;
     bool busy_ = false, ready_ = false, internal_ = false, timedOut_ = false, meter_ = false,
@@ -94,7 +101,7 @@ class Window : public QMainWindow {
     std::shared_ptr<std::atomic_bool> cancelled_;
     QLabel *status_ = nullptr, *message_ = nullptr, *clock_ = nullptr, *diagnostics_ = nullptr,
            *languageLabel_ = nullptr, *modelHint_ = nullptr, *triggerState_ = nullptr,
-           *shortcutTestState_ = nullptr;
+           *shortcutTestState_ = nullptr, *outputAdapterLabel_ = nullptr;
     QPushButton *hold_ = nullptr, *pause_ = nullptr, *languages_ = nullptr, *modelLanguages_ = nullptr,
                 *copyPending_ = nullptr, *discardPending_ = nullptr, *activate_ = nullptr, *import_ = nullptr,
                 *recommendedDownload_ = nullptr, *removeModel_ = nullptr, *triggerLink_ = nullptr,

@@ -47,3 +47,7 @@ The application needs only ordinary user permissions. Portal dialogs may request
 - [Test protocol](docs/09-protokoll.md)
 - [Security and limitations](docs/security.md)
 - [Architecture decisions](docs/decisions/0001-desktop-integration.md)
+
+## Optional Fcitx5 direct text output
+
+For Chromium/Electron targets that expose a suitable input-method context, install `fcitx5`, `fcitx5-config-qt`, `fcitx5-frontend-qt6`, `fcitx5-frontend-gtk3`, `fcitx5-frontend-gtk4` and `libfcitx5core-dev`. Build with `just build`, install the optional add-on with `just install-fcitx5`, select Fcitx 5 in KDE's virtual keyboard settings, then choose **Fcitx5 verbinden · direkte Textausgabe** and complete the fixed text insertion test. The Portal output remains selectable. See [Fcitx5 setup and rollback](docs/06-setup.md#optionale-direkte-textausgabe-über-fcitx5) for the full procedure.

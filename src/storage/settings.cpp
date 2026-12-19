@@ -30,6 +30,7 @@ QJsonObject Settings::defaults() {
                                  {"overlay", true},
                                  {"position", "top-center"}}},
         {"output", QJsonObject{{"mode", "preview"},
+                               {"adapter", "portal"},
                                {"shortcut", "Ctrl+V"},
                                {"restoreClipboard", false},
                                {"terminalPreview", true}}},
