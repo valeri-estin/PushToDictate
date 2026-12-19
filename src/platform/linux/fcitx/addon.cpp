@@ -91,12 +91,21 @@ class DictationAddon final : public fcitx::AddonInstance, public fcitx::dbus::Ob
         if (!context)
             return false;
         const auto flags = context->capabilityFlags();
+        const auto &program = context->program();
         return flags.test(CapabilityFlag::Password) || flags.test(CapabilityFlag::Sensitive) ||
-               flags.test(CapabilityFlag::Terminal) || flags.test(CapabilityFlag::Disable);
+               flags.test(CapabilityFlag::Terminal) || flags.test(CapabilityFlag::Disable) ||
+               program == "kitty" || program == "net.kovidgoyal.kitty";
     }
     static bool eligible(fcitx::InputContext *context) {
-        return context && context->hasFocus() && !protectedContext(context) &&
-               context->capabilityFlags().test(CapabilityFlag::SurroundingText);
+        if (!context || !context->hasFocus() || protectedContext(context))
+            return false;
+        const auto flags = context->capabilityFlags();
+        // Chromium's GTK input context supports composition but may deliberately
+        // omit surrounding text. Require the complete D-Bus composition contract.
+        return flags.test(CapabilityFlag::SurroundingText) ||
+               (context->frontendName() == "dbus" && !context->program().empty() &&
+                flags.test(CapabilityFlag::Preedit) && flags.test(CapabilityFlag::FormattedPreedit) &&
+                flags.test(CapabilityFlag::ClientUnfocusCommit));
     }
     void invalidate() {
         ticket_.clear();

@@ -34,16 +34,17 @@ constexpr char inputService[] = "org.fcitx.Fcitx5";
 constexpr char inputInterface[] = "org.fcitx.Fcitx.InputContext1";
 constexpr qulonglong surrounding = 1ULL << 6, password = 1ULL << 3, sensitive = 1ULL << 36,
                      terminal = 1ULL << 32, disabled = 1ULL << 40;
+constexpr qulonglong preedit = 1ULL << 1, formattedPreedit = 1ULL << 4, unfocusCommit = 1ULL << 5,
+                     composition = preedit | formattedPreedit | unfocusCommit;
 QDBusMessage call(const QString &path, const QString &interface, const QString &method,
                   const QVariantList &args = {}) {
     auto message = QDBusMessage::createMethodCall(inputService, path, interface, method);
     message.setArguments(args);
     return QDBusConnection::sessionBus().call(message, QDBus::Block, 1000);
 }
-QString createContext() {
-    const auto reply =
-        call("/org/freedesktop/portal/inputmethod", "org.fcitx.Fcitx.InputMethod1", "CreateInputContext",
-             {QVariant::fromValue(QList<Option>{{"program", "ptd-test"}})});
+QString createContext(const QString &program = "ptd-test") {
+    const auto reply = call("/org/freedesktop/portal/inputmethod", "org.fcitx.Fcitx.InputMethod1",
+                            "CreateInputContext", {QVariant::fromValue(QList<Option>{{"program", program}})});
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
         return {};
     return reply.arguments().first().value<QDBusObjectPath>().path();
@@ -98,7 +99,7 @@ int main(int argc, char **argv) {
                       SLOT(committed(QString))));
     // Modern frontends advertise which capability bits they understand before
     // setting them. Otherwise Fcitx5 masks the legacy-incompatible high bits.
-    const auto supported = surrounding | password | sensitive | terminal | disabled;
+    const auto supported = surrounding | composition | password | sensitive | terminal | disabled;
     CHECK(context(first, "SetSupportedCapability", {supported}));
     CHECK(context(second, "SetSupportedCapability", {supported}));
     CHECK(context(first, "SetCapability", {surrounding}));
@@ -149,6 +150,18 @@ int main(int argc, char **argv) {
     }
     CHECK(context(second, "SetCapability", {qulonglong(0)}));
     CHECK(output.acquire().kind == ptd::FocusKind::Unknown);
+    CHECK(context(second, "SetCapability", {preedit}));
+    CHECK(output.acquire().kind == ptd::FocusKind::Unknown);
+    CHECK(context(second, "SetCapability", {composition}));
+    target = output.acquire();
+    CHECK(target.kind == ptd::FocusKind::Editable);
+    const QString secondText = QStringLiteral("Zweites Diktat");
+    CHECK(output.commit(target, secondText) == ptd::fcitx_protocol::CommitResult::Requested);
+    CHECK(waitForCount(receiver, 2));
+    target = output.acquire();
+    CHECK(target.kind == ptd::FocusKind::Editable);
+    CHECK(context(second, "SetCapability", {composition | password}));
+    CHECK(output.commit(target, text) == ptd::fcitx_protocol::CommitResult::Protected);
     CHECK(context(second, "SetCapability", {surrounding}));
     target = output.acquire();
     CHECK(target.kind == ptd::FocusKind::Editable);
@@ -163,11 +176,18 @@ int main(int argc, char **argv) {
     CHECK(target.kind == ptd::FocusKind::Editable);
     CHECK(context(second, "DestroyIC"));
     CHECK(output.commit(target, text) == ptd::fcitx_protocol::CommitResult::Rejected);
+    const auto kitty = createContext("kitty");
+    CHECK(!kitty.isEmpty());
+    CHECK(context(kitty, "SetSupportedCapability", {supported}));
+    CHECK(context(kitty, "SetCapability", {surrounding | composition}));
+    CHECK(context(kitty, "FocusIn"));
+    CHECK(output.acquire().kind == ptd::FocusKind::Protected);
+    CHECK(context(kitty, "DestroyIC"));
     output.close();
     CHECK(!output.authorized());
     CHECK(output.commit(target, text) == ptd::fcitx_protocol::CommitResult::Rejected);
     QCoreApplication::processEvents();
-    CHECK(receiver.commits == QStringList{text});
+    CHECK(receiver.commits == QStringList({text, secondText}));
     CHECK(output.authorize());
     // This daemon belongs only to the private D-Bus test session.
     call("/controller", "org.fcitx.Fcitx.Controller1", "Exit");
