@@ -73,3 +73,7 @@ The optional Fcitx5 adapter commits text through the active input-method context
 6. Return to **Textausgabe**, click **Test erfolgreich · automatisch einfügen aktivieren**, and verify that **Ausgabemodus** reads **Automatisch einfügen**. Now focus an external text field, hold the configured key, dictate, and release it.
 
 Fcitx5 provides the direct commit without clipboard use. Unknown, changed or protected input contexts retain the existing safe output handling. To switch output back to the desktop portal, click **Tastatursimulation freigeben** and repeat the insertion test. See [Fcitx5 setup and rollback](docs/06-setup.md#optionale-direkte-textausgabe-über-fcitx5) for removal and further target-specific checks.
+
+## Start automatically in the background
+
+In **Allgemein**, enable **Beim Anmelden starten**, **Beim Anmelden im Hintergrund starten**, and **Beim Schließen im Systembereich behalten**. PushToDictate adds its managed KDE autostart entry and starts without opening the main window at login after a model and global shortcut are configured, provided the system tray is available. You can reopen it from the tray icon or launch the desktop application again. The tray menu's **Beenden** action exits the process. A manual launch still opens the main window.

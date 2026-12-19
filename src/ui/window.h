@@ -32,6 +32,7 @@ class Window : public QMainWindow {
   public:
     explicit Window(bool headless = false, QWidget *parent = nullptr);
     ~Window() override;
+    bool startHiddenAtLogin() const;
 
   protected:
     void closeEvent(QCloseEvent *event) override;
@@ -66,6 +67,7 @@ class Window : public QMainWindow {
     QString attemptPaste(const QString &text, const FocusSnapshot &target);
     QString attemptDirect(const QString &text, const DirectTarget &target, bool &discard);
     void refreshOutput();
+    void restoreFcitxAtStartup(int retries);
     void overlayMessage(const QByteArray &message);
     void confirmOutput();
     void refreshTrigger();

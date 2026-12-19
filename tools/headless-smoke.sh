@@ -12,4 +12,4 @@ model_dir="$XDG_DATA_HOME/PushToDictate/PushToDictate/models"
 mkdir -p "$model_dir"
 hash=$(sha256sum "$fixture" | cut -d ' ' -f1)
 cp "$fixture" "$model_dir/$hash.bin"
-"$1" --smoke-test --expect-installed-model
+"$1" --autostart --smoke-test --expect-installed-model

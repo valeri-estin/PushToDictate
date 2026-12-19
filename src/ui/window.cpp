@@ -157,7 +157,8 @@ bool updateAutostart(bool enabled, QString &error) {
     if (executable.contains('\n') || executable.contains('\r'))
         return false;
     const QByteArray entry = "[Desktop Entry]\nType=Application\nName=PushToDictate\nExec=\"" +
-                             executable.toUtf8() + "\"\nTerminal=false\nX-PushToDictate-Managed=true\n";
+                             executable.toUtf8() +
+                             "\" --autostart\nTerminal=false\nX-PushToDictate-Managed=true\n";
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(entry) != entry.size() || !file.commit()) {
         error = file.errorString();
@@ -376,13 +377,34 @@ Window::Window(bool headless, QWidget *parent)
         const auto mode = settings_.group("output").value("mode").toString();
         if (mode == "automatic") {
             if (usesFcitx()) {
-                if (!fcitx_.authorize())
-                    notify(tr("Fcitx5-Adapter nicht erreichbar. Text bleibt in Vorschau."));
+                restoreFcitxAtStartup(15);
             } else if (focus_.start())
                 output_.authorize();
         } else if (mode == "clipboard")
             focus_.start();
     }
+}
+bool Window::startHiddenAtLogin() const {
+    const auto model = settings_.group("speech").value("activeModelId").toString();
+    return settings_.group("app").value("startHidden").toBool() && tray_.isVisible() &&
+           QSystemTrayIcon::isSystemTrayAvailable() && !model.isEmpty() &&
+           QFileInfo::exists(Settings::modelDirectory() + "/" + model) &&
+           settings_.group("trigger").value("kind").toString() == "keyboard";
+}
+void Window::restoreFcitxAtStartup(int retries) {
+    if (headless_ || !usesFcitx() || controller_.state() == State::Paused ||
+        settings_.group("output").value("mode").toString() != "automatic" || fcitx_.authorized())
+        return;
+    if (fcitx_.authorize()) {
+        refresh();
+        return;
+    }
+    if (retries > 0) {
+        QTimer::singleShot(1000, this, [this, retries] { restoreFcitxAtStartup(retries - 1); });
+        return;
+    }
+    notify(tr("Fcitx5-Adapter nicht erreichbar. Text bleibt in Vorschau."));
+    refresh();
 }
 Window::~Window() {
     cancel();
@@ -1028,6 +1050,7 @@ void Window::setupUi() {
     general->addWidget(close);
     connect(close, &QCheckBox::toggled, this, [this](bool on) { setOption("app", "closeToTray", on); });
     auto *autostart = new QCheckBox(tr("Beim Anmelden starten"));
+    autostart->setObjectName("autostart");
     autostart->setChecked(settings_.group("app").value("autostart").toBool());
     general->addWidget(autostart);
     connect(autostart, &QCheckBox::toggled, this, [this, autostart](bool enabled) {
@@ -1041,6 +1064,22 @@ void Window::setupUi() {
             QSignalBlocker blocker(autostart);
             autostart->setChecked(before);
             notify(error.isEmpty() ? tr("Autostart konnte nicht geändert werden.") : error);
+        }
+    });
+    auto *startHidden = new QCheckBox(tr("Beim Anmelden im Hintergrund starten"));
+    startHidden->setObjectName("startHidden");
+    startHidden->setChecked(settings_.group("app").value("startHidden").toBool());
+    general->addWidget(startHidden);
+    connect(startHidden, &QCheckBox::toggled, this, [this, startHidden](bool enabled) {
+        const auto options = settings_.group("app");
+        QString error;
+        if (controller_.active() || busy_ ||
+            (options.value("autostart").toBool() && !updateAutostart(true, error)) ||
+            !setOption("app", "startHidden", enabled)) {
+            const QSignalBlocker blocker(startHidden);
+            startHidden->setChecked(options.value("startHidden").toBool());
+            if (!error.isEmpty())
+                notify(error);
         }
     });
     auto *privacy = card(layouts[8], tr("Speicherung"));

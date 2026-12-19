@@ -1,8 +1,10 @@
 #include "ui/overlay.h"
 #include "ui/window.h"
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
+#include <QFile>
 #include <QLibraryInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -44,9 +46,12 @@ int main(int argc, char **argv) {
         return 0;
     }
     const auto directory = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    const bool autostart = app.arguments().contains("--autostart");
     QLockFile lock(directory + "/pushtodictate.lock");
     const QString serverName = directory + "/pushtodictate.sock";
     if (!lock.tryLock(0)) {
+        if (autostart)
+            return 0;
         QLocalSocket client;
         client.connectToServer(serverName);
         if (client.waitForConnected(500)) {
@@ -79,7 +84,8 @@ int main(int argc, char **argv) {
         window.raise();
         window.activateWindow();
     });
-    window.show();
+    if (!autostart || !window.startHiddenAtLogin())
+        window.show();
     if (app.arguments().contains("--smoke-test")) {
         QTimer::singleShot(100, &app, [&] {
             auto *models = window.findChild<QComboBox *>("installedModels");
@@ -97,6 +103,31 @@ int main(int argc, char **argv) {
                                  recommended->isHidden() == installed && progress->isHidden();
             if (!correct) {
                 qWarning("Unexpected model selection or download controls");
+                app.exit(1);
+                return;
+            }
+            auto *autostartToggle = window.findChild<QCheckBox *>("autostart");
+            auto *hiddenToggle = window.findChild<QCheckBox *>("startHidden");
+            const auto entryPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
+                                   "/autostart/dev.estin.PushToDictate.desktop";
+            if (!autostartToggle || !hiddenToggle) {
+                app.exit(1);
+                return;
+            }
+            autostartToggle->setChecked(true);
+            hiddenToggle->setChecked(true);
+            QFile entry(entryPath);
+            const bool managedEntry = entry.open(QIODevice::ReadOnly) &&
+                                      entry.readAll().contains("\" --autostart\n") &&
+                                      autostartToggle->isChecked() && hiddenToggle->isChecked();
+            entry.close();
+            // The offscreen test has no accessible tray; setup must remain visible.
+            const bool safeFallback = !window.startHiddenAtLogin() && window.isVisible();
+            hiddenToggle->setChecked(false);
+            autostartToggle->setChecked(false);
+            const bool removed = !QFile::exists(entryPath);
+            if (!managedEntry || !safeFallback || !removed) {
+                qWarning("Unexpected autostart entry or hidden-start behavior");
                 app.exit(1);
                 return;
             }
