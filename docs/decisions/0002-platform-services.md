@@ -98,3 +98,8 @@ releases only the candidate. A modal editor suppresses activation while
 capturing a replacement. Restore is noninteractive and never substitutes
 a different key on failure. Linux still delegates assignment to the desktop
 portal and reports updates through its existing signal.
+
+Windows implements IOverlay in process on the GUI thread. Qt paints a
+premultiplied surface for UpdateLayeredWindow. The adapter owns the native
+window and monitor scaling. The shared UI owns preview timing and cancellation.
+The KDE LayerShellQt helper remains separate and unchanged.

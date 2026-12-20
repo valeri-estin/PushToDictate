@@ -119,6 +119,7 @@ class Desktop final : public IPlatformServices, public IClipboard, public IOverl
     int copies = 0;
     bool changeDuringCopy = false;
     bool login = false;
+    bool previewVisible = false;
     ITrigger &trigger() override {
         return keys;
     }
@@ -161,8 +162,12 @@ class Desktop final : public IPlatformServices, public IClipboard, public IOverl
     bool copyForOutput(const QString &text) override;
     void record(float, const QString &) override {}
     void processing() override {}
-    void test() override {}
-    void hide() override {}
+    void test() override {
+        previewVisible = true;
+    }
+    void hide() override {
+        previewVisible = false;
+    }
     void shutdown() override {}
     bool update(bool enabled, QString &) override {
         login = enabled;

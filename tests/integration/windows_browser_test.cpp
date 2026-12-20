@@ -1,6 +1,7 @@
 #include "platform/windows/edit.h"
+#include "platform/windows/overlay.h"
 #include "platform/windows/web.h"
-#include <QCoreApplication>
+#include <QApplication>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -21,7 +22,8 @@ int fail(const char *reason) {
 // Explicit integration check, never run during ordinary desktop builds.
 // Only the disposable browser process may receive the fixed test string.
 int main(int argc, char **argv) {
-    QCoreApplication app(argc, argv);
+    QApplication app(argc, argv);
+    ptd::windows::Overlay overlay(true);
     if (argc != 2)
         return fail("expected a browser executable");
     QTemporaryDir root;
@@ -127,8 +129,18 @@ app.on('window-all-closed', () => app.quit());
                 last = ptd::windows::inspectWeb(host);
                 continue;
             }
+            overlay.record(.65f, "00:01");
+            app.processEvents();
+            if (!overlay.visible() || backend.focused() != host)
+                return fail("recording overlay lost browser focus");
+            overlay.processing();
+            app.processEvents();
+            if (!overlay.visible() || backend.focused() != host)
+                return fail("processing overlay lost browser focus");
+            overlay.hide();
+            app.processEvents();
             if (backend.focused() != host)
-                return fail("fixture lost focus");
+                return fail("hiding the overlay changed the target");
             if (output.commit(target, "Grüße") != ptd::CommitResult::Requested)
                 return fail("direct write rejected or not confirmed");
             sent = true;
@@ -159,7 +171,8 @@ app.on('window-all-closed', () => app.quit());
             if (!selectionRejected)
                 return fail("selection rejection not verified");
             if (output.acquire().kind == ptd::FocusKind::Protected) {
-                std::puts("::notice::Verified empty and repeated middle insertion, caret, selection and "
+                std::puts("::notice::Verified overlay focus, empty and repeated middle insertion, caret, "
+                          "selection and "
                           "password checks");
                 return 0;
             }

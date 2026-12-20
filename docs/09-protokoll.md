@@ -277,3 +277,11 @@ to the password check. Only synthetic field state flags are logged.
   native registration conflict and rollback after a simulated save failure.
   See the commit checks for the native result. Physical press/release, AltGr,
   lock and real target application shortcuts remain device checks.
+
+### Windows recording overlay
+
+Debian container verification passed core tests, all 13 headless checks and
+the isolated platform contract, including preview and session cleanup. Windows
+CI checks native placement, hit testing, focus and destruction, plus the
+overlay during guarded browser and Electron output. Physical microphone,
+mixed-DPI displays and full-screen behavior still need device verification.

@@ -146,3 +146,8 @@ The Windows job enables the temporary registration test with
 rollback and removal on the hosted runner. Ordinary local tests do not bind
 these keys. Physical keyboard layout, OS-reserved keys and system-wide
 effects on application shortcuts require manual verification.
+
+The Windows overlay uses a non-activating, click-through layered window on
+the ordinary desktop. It receives only status, elapsed time and level samples.
+It has no input hooks or privileges. A rendering failure disables the overlay
+for the session. Focus and password checks remain mandatory for direct output.

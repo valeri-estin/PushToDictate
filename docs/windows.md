@@ -85,7 +85,7 @@ uncertain fields use preview. Treat web sites as recipients of anything
 inserted, including synthetic tests. Never test a login form with real data.
 Use **Revoke permission** to stop automatic output on both routes.
 
-Overlay and login startup remain unavailable.
+Login startup remains unavailable.
 
 ## Verification and rollback
 
@@ -121,3 +121,17 @@ focus change, navigation, a populated field, a read-only input and a field
 changed to password during dictation. Confirm that no automatic retry,
 submission, clipboard change or overwrite occurs. Verify each target app
 in its normal configuration without forced accessibility before release.
+
+## Recording overlay
+
+In **Audio**, use **Test overlay for five seconds** to preview the indicator
+without starting the microphone. The recording overlay is enabled by default.
+During dictation, the red dot, recent microphone levels and elapsed time appear
+at the top center of the active monitor's work area. A transcription indicator
+replaces them after release. The overlay never displays dictated text.
+
+To verify a physical setup, focus an editor and start dictation. Check that the
+caret stays in place and the meter follows your voice. Repeat on each display
+at its normal scaling. Check that cancellation and session lock clear the
+indicator. If rendering fails, use the main window or tray until the next launch.
+Exclusive full-screen applications may obscure the indicator.

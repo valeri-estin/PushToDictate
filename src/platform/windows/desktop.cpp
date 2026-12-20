@@ -1,5 +1,6 @@
 #include "edit.h"
 #include "hold.h"
+#include "overlay.h"
 #include "platform/common/factory.h"
 #include "shortcut.h"
 #include <QAbstractNativeEventFilter>
@@ -134,13 +135,10 @@ class Paste final : public IPasteOutput {
         return false;
     }
 };
-class Desktop final : public IPlatformServices,
-                      public IFocusGuard,
-                      public IClipboard,
-                      public IOverlay,
-                      public IAutostart {
+class Desktop final : public IPlatformServices, public IFocusGuard, public IClipboard, public IAutostart {
     ISessionMonitor session_;
     Shortcut shortcut_{session_};
+    windows::Overlay overlay_{shortcut_.available()};
     Paste paste_;
     windows::NativeEdit edit_{shortcut_.available()};
     windows::DirectOutput direct_{edit_};
@@ -154,7 +152,11 @@ class Desktop final : public IPlatformServices,
                 ? QObject::tr("Halte die gewählte Kombination zum Diktieren gedrückt. Lass die Haupttaste "
                               "zum Beenden los. Die Belegung gilt auch in anderen Anwendungen.")
                 : QObject::tr("Sitzungsüberwachung nicht verfügbar. Verwende die Diktattaste im Fenster.");
-        labels_.overlayHint = QObject::tr("Das Aufnahme-Overlay ist unter Windows noch nicht verfügbar.");
+        labels_.overlayHint =
+            overlay_.available()
+                ? QObject::tr("Oben mittig auf dem aktiven Bildschirm. Das Overlay zeigt Pegel und Dauer "
+                              "ohne Diktattext. Klicks gehen an das Fenster darunter.")
+                : QObject::tr("Overlay nicht verfügbar. Verwende die Statusanzeige im Fenster.");
         labels_.outputHint =
             QObject::tr("Direkte Ausgabe am Cursor in unterstützten Windows-, Browser- und Electron-Feldern. "
                         "Bei Änderungen oder markiertem Webtext bleibt das Diktat in der Vorschau.");
@@ -199,7 +201,7 @@ class Desktop final : public IPlatformServices,
         return *this;
     }
     IOverlay &overlay() override {
-        return *this;
+        return overlay_;
     }
     IAutostart &autostart() override {
         return *this;
@@ -207,12 +209,14 @@ class Desktop final : public IPlatformServices,
     PlatformCapabilities support() const override {
         PlatformCapabilities caps;
         caps.shortcuts = {shortcut_.available(), shortcut_.available(), shortcut_.bound()};
+        caps.overlay = {overlay_.available(), overlay_.available(), false};
         caps.direct = {shortcut_.available(), shortcut_.available(), direct_.authorized()};
         return caps;
     }
     QFuture<PlatformCapabilities> inspect() const override {
         auto caps = support();
-        caps.notes << QSysInfo::prettyProductName() << labels_.shortcutInstructions << labels_.outputHint;
+        caps.notes << QSysInfo::prettyProductName() << labels_.shortcutInstructions << labels_.outputHint
+                   << labels_.overlayHint;
         return QtFuture::makeReadyValueFuture(caps);
     }
     QString sessionName() const override {
@@ -246,11 +250,6 @@ class Desktop final : public IPlatformServices,
     bool copyForOutput(const QString &) override {
         return false;
     }
-    void record(float, const QString &) override {}
-    void processing() override {}
-    void test() override {}
-    void hide() override {}
-    void shutdown() override {}
     bool update(bool, QString &error) override {
         error = QObject::tr("Autostart ist unter Windows noch nicht verfügbar.");
         return false;

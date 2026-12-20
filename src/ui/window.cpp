@@ -853,21 +853,32 @@ void Window::setupUi() {
         connect(toggle, &QCheckBox::toggled, this, [this, key](bool on) { setOption("feedback", key, on); });
     }
     auto *overlayToggle = new QCheckBox(tr("Aufnahme-Overlay"));
+    overlayToggle->setObjectName("overlayToggle");
     overlayToggle->setEnabled(support_.overlay.supported);
     overlayToggle->setChecked(settings_.group("feedback").value("overlay").toBool());
     feedback->addWidget(overlayToggle);
-    connect(overlayToggle, &QCheckBox::toggled, this,
-            [this](bool on) { setOption("feedback", "overlay", on); });
+    connect(overlayToggle, &QCheckBox::toggled, this, [this, overlayToggle](bool on) {
+        if (!setOption("feedback", "overlay", on)) {
+            const QSignalBlocker blocker(overlayToggle);
+            overlayToggle->setChecked(settings_.group("feedback").value("overlay").toBool());
+        } else if (!on) {
+            overlayPreview_.stop();
+            overlay_.hide();
+        }
+    });
     auto *overlayTest = button(tr("Overlay fünf Sekunden testen"));
+    overlayTest->setObjectName("overlayTest");
     overlayTest->setEnabled(support_.overlay.supported);
     feedback->addWidget(overlayTest);
+    overlayPreview_.setSingleShot(true);
+    connect(&overlayPreview_, &QTimer::timeout, this, [this] {
+        if (!controller_.active())
+            overlay_.hide();
+    });
     connect(overlayTest, &QPushButton::clicked, this, [this] {
-        if (!controller_.active()) {
+        if (!controller_.active() && !busy_) {
             overlay_.test();
-            QTimer::singleShot(5000, this, [this] {
-                if (!controller_.active())
-                    overlay_.hide();
-            });
+            overlayPreview_.start(5000);
         }
     });
     feedback->addWidget(label(platform_.labels().overlayHint, "muted"));
@@ -1298,6 +1309,11 @@ void Window::begin(bool internal) {
         jobDirectTarget_ = {};
         return;
     }
+    if (overlayPreview_.isActive()) {
+        overlayPreview_.stop();
+        overlay_.hide();
+    }
+    recentPeak_ = 0;
     timedOut_ = false;
     jobDictionary_ = settings_.group("dictionary");
     cancelled_ = std::make_shared<std::atomic_bool>(false);
@@ -1308,6 +1324,9 @@ void Window::begin(bool internal) {
         return;
     }
     elapsed_.start();
+    clock_->setText("00:00");
+    if (settings_.group("feedback").value("overlay").toBool())
+        overlay_.record(recentPeak_, clock_->text());
     ticker_.start(40);
     deadline_.start(settings_.group("audio").value("maxSeconds").toInt() * 1000);
     wave_->recording(true);
@@ -1406,6 +1425,7 @@ void Window::release(bool timedOut) {
     });
 }
 void Window::cancel() {
+    overlayPreview_.stop();
     direct_.cancel(jobDirectTarget_);
     jobDirectTarget_ = {};
     direct_.cancel(outputTestDirectTarget_);

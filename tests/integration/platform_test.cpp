@@ -1,6 +1,7 @@
 #include "fakes/desktop.h"
 #include "ui/window.h"
 #include <QApplication>
+#include <QCheckBox>
 #include <QLabel>
 #include <QPushButton>
 #include <QTemporaryDir>
@@ -48,6 +49,15 @@ int main(int argc, char **argv) {
     CHECK(settings.replace("output", output));
     ptd::test::Desktop desktop;
     ptd::Window window(desktop, true);
+    auto *overlayTest = window.findChild<QPushButton *>("overlayTest");
+    auto *overlayToggle = window.findChild<QCheckBox *>("overlayToggle");
+    CHECK(overlayTest && overlayToggle && overlayToggle->isChecked());
+    overlayTest->click();
+    CHECK(desktop.previewVisible);
+    overlayToggle->click();
+    CHECK(!desktop.previewVisible && !ptd::Settings().group("feedback").value("overlay").toBool());
+    overlayToggle->click();
+    CHECK(ptd::Settings().group("feedback").value("overlay").toBool());
     auto *bind = window.findChild<QPushButton *>("bindShortcut");
     CHECK(bind && bind->isEnabled());
     QString prior;
@@ -133,7 +143,10 @@ int main(int argc, char **argv) {
     CHECK(QMetaObject::invokeMethod(&window, "queuePreview", Q_ARG(QString, QString("fixture"))));
     prepare->click();
     emit key.pressed();
+    overlayTest->click();
+    CHECK(desktop.previewVisible);
     emit desktop.session().locked();
+    CHECK(!desktop.previewVisible);
     emit key.released();
     CHECK(preview->toPlainText().isEmpty() && !prepare->isEnabled() && !enable->isEnabled());
     CHECK(desktop.direct.requests == 2 && desktop.paste.requests == 1 && !desktop.direct.authorized());

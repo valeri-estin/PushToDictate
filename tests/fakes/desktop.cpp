@@ -12,7 +12,7 @@ PlatformCapabilities Desktop::support() const {
     return {{true, keys.available(), keys.bound()},
             {true, true, paste.granted},
             {true, true, direct.granted},
-            {},
+            {true, true, false},
             {true, true, login}};
 }
 bool Desktop::copyForOutput(const QString &text) {

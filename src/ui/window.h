@@ -85,7 +85,8 @@ class Window : public QMainWindow {
     Downloader downloader_;
     QThread worker_;
     Engine *engine_ = nullptr;
-    QTimer ticker_, deadline_, expiry_, meterDeadline_, shortcutTestDeadline_, outputTestDeadline_;
+    QTimer ticker_, deadline_, overlayPreview_, expiry_, meterDeadline_, shortcutTestDeadline_,
+        outputTestDeadline_;
     QElapsedTimer elapsed_;
     QSystemTrayIcon tray_;
     float recentPeak_ = 0;

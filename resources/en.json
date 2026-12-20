@@ -309,7 +309,6 @@
   "System: %1 · Desktop: %2": "System: %1 · Desktop: %2",
   "RemoteDesktop: Tastatureingabe verfügbar.": "RemoteDesktop: Keyboard input available.",
   "Sitzungsüberwachung nicht verfügbar. Verwende die Diktattaste im Fenster.": "Session monitoring is unavailable. Use the dictation button in the window.",
-  "Das Aufnahme-Overlay ist unter Windows noch nicht verfügbar.": "The recording overlay is not yet available on Windows.",
   "Manuell kopierter Text kann im Windows-Zwischenablageverlauf bleiben.": "Manually copied text may remain in Windows clipboard history.",
   "Sitzung: %1\nQt: %2\nGlobale Taste: %3\nGlobale Bindung: %4\nAusgabe: %5\nBackend: CPU\nModell: %6": "Session: %1\nQt: %2\nGlobal shortcut: %3\nBinding: %4\nOutput: %5\nBackend: CPU\nModel: %6",
   "Autostart ist unter Windows noch nicht verfügbar.": "Autostart is not yet available on Windows.",
@@ -333,5 +332,6 @@
   "Speichern": "Save",
   "Verwende Strg oder Alt mit einem Buchstaben, einer Ziffer, der Leertaste oder einer Navigationstaste. F1 bis F24 sind auch einzeln möglich, außer F12.": "Use Ctrl or Alt with a letter, digit, Space or navigation key. You can also use F1 through F24 on their own, except F12.",
   "Die Tastenkombination konnte nicht gespeichert werden.": "The shortcut could not be saved.",
-  "%1 ist bereits belegt oder nicht verfügbar. Wähle eine andere Tastenkombination.": "%1 is already in use or unavailable. Choose a different shortcut."
+  "%1 ist bereits belegt oder nicht verfügbar. Wähle eine andere Tastenkombination.": "%1 is already in use or unavailable. Choose a different shortcut.",
+  "Oben mittig auf dem aktiven Bildschirm. Das Overlay zeigt Pegel und Dauer ohne Diktattext. Klicks gehen an das Fenster darunter.": "Top center of the active display. The overlay shows level and duration without dictated text. Clicks pass through to the window below."
 }
