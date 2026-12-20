@@ -47,3 +47,13 @@ The existing core-only option still bypasses Qt entirely.
 Roll back by rebuilding the previous revision and restarting the app.
 No data conversion is necessary. A foreign adapter ID requires selecting an
 available output route and confirming its Unicode test before automatic use.
+
+## Linux discovery update
+
+`support()` captures local build and session information without live portal
+queries. `inspect()` returns a future holding a capability snapshot and
+translated diagnostic lines. Linux schedules bounded D-Bus reads through Qt
+Concurrent using a value snapshot. The window watches one request at a time
+and can refresh it explicitly. Results are advisory and never replace the
+per-job authorization and target checks. Native calls are kept out of the
+shared UI. KDE reattachment and Klipper remain specific to Plasma.

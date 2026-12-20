@@ -1,24 +1,26 @@
 #include "accessibility/focus.h"
+#include "diagnostics.h"
 #include "fcitx/fcitx_output.h"
 #include "kde/overlay.h"
 #include "platform/common/factory.h"
 #include "portal/output.h"
 #include "portal/portal.h"
+#include "session.h"
 #include <QApplication>
 #include <QClipboard>
 #include <QDBusConnection>
-#include <QDBusConnectionInterface>
 #include <QDir>
 #include <QFile>
 #include <QLocale>
 #include <QProcess>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QtConcurrentRun>
 
 namespace ptd {
 namespace {
 PlatformLabels desktopLabels() {
-    return {
+    PlatformLabels labels{
         .directUnavailable = QObject::tr("Fcitx5-Adapter nicht erreichbar. Text bleibt in Vorschau."),
         .shortcutLocation = QObject::tr("Die Auswahl erfolgt in den KDE-Systemeinstellungen."),
         .shortcutInstructions = QObject::tr(
@@ -54,6 +56,21 @@ PlatformLabels desktopLabels() {
         .pasteActive = QObject::tr("Ausgabeweg: Desktop-Portal freigegeben"),
         .pasteInactive = QObject::tr("Ausgabeweg: Desktop-Portal nicht freigegeben"),
     };
+    if (!kdeSession()) {
+        labels.shortcutLocation = QObject::tr("Globale Tasten werden über das Desktop-Portal eingerichtet.");
+        labels.shortcutInstructions =
+            QObject::tr("Wähle die Diktattaste im Systemdialog. Ohne GlobalShortcuts kannst du die Taste im "
+                        "Diktatfenster gedrückt halten.");
+        labels.outputHint = QObject::tr("Bei unklarem Fokus bleibt der Text in der Vorschau. Kopierter Text "
+                                        "kann im Zwischenablageverlauf verbleiben.");
+        labels.privacy = QObject::tr("Audio bleibt im Arbeitsspeicher. Verlauf wird lokal im Klartext "
+                                     "gespeichert. Kopierter Text kann im Zwischenablageverlauf verbleiben.");
+        labels.directSetup = QObject::tr(
+            "Fcitx5-Adapter nicht erreichbar. Prüfe die Eingabemethode und das PushToDictate-Add-on.");
+    }
+    if (!overlayCandidate())
+        labels.overlayHint = QObject::tr("Overlay nicht verfügbar. Verwende die Statusanzeige im Fenster.");
+    return labels;
 }
 class Autostart final : public IAutostart {
   public:
@@ -117,7 +134,7 @@ class Clipboard final : public IClipboard {
             return true;
         // On Plasma Wayland, a background client may not own the clipboard. Klipper is the running desktop's
         // clipboard manager.
-        if (!qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive))
+        if (!kdeSession())
             return false;
         const auto bus = QDBusConnection::sessionBus();
         auto set = QDBusMessage::createMethodCall("org.kde.klipper", "/klipper", "org.kde.klipper.klipper",
@@ -166,7 +183,7 @@ class Overlay final : public IOverlay {
     QProcess overlay_;
     void send(const QByteArray &message) {
 #ifdef PTD_LAYER_SHELL
-        if (overlayFailed_ || !QGuiApplication::platformName().startsWith("wayland"))
+        if (overlayFailed_ || !overlayCandidate())
             return;
         if (overlay_.state() == QProcess::NotRunning) {
             if (message == "hide\n")
@@ -219,24 +236,22 @@ class LinuxDesktop final : public IPlatformServices {
     const PlatformLabels &labels() const override {
         return labels_;
     }
-    PlatformCapabilities capabilities(Probe probe) const override {
+    PlatformCapabilities support() const override {
         PlatformCapabilities caps;
-        const bool live = probe == Probe::Live;
-        caps.shortcuts = {true, live && trigger_.available(), trigger_.bound()};
-        const auto bus = QDBusConnection::sessionBus();
-        auto running = [&](const QString &service) {
-            return live && bus.interface() && bus.interface()->isServiceRegistered(service).value();
-        };
+        caps.shortcuts = {true, false, trigger_.bound()};
 #ifdef PTD_ATSPI
-        caps.paste = {true, running("org.freedesktop.portal.Desktop"), output_.authorized()};
+        caps.paste = {true, false, output_.authorized()};
 #endif
-        caps.direct = {true, running(fcitx_protocol::service), direct_.authorized()};
-#ifdef PTD_LAYER_SHELL
-        const bool wayland = QGuiApplication::platformName().startsWith("wayland");
-        caps.overlay = {true, wayland, wayland};
-#endif
-        caps.autostart = {true, true, live && autostart_.enabled()};
+        caps.direct = {true, false, direct_.authorized()};
+        const bool overlay = overlayCandidate();
+        caps.overlay = {overlay, overlay, overlay};
+        caps.autostart = {true, true, false};
         return caps;
+    }
+    QFuture<PlatformCapabilities> inspect() const override {
+        auto caps = support();
+        caps.autostart.authorized = autostart_.enabled();
+        return QtConcurrent::run(inspectLinux, caps);
     }
 
   private:

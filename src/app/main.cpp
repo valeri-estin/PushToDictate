@@ -34,12 +34,13 @@ int main(int argc, char **argv) {
     app.setQuitOnLastWindowClosed(false);
     if (app.arguments().contains("--probe-environment")) {
         auto platform = ptd::PlatformFactory::create();
-        const auto capabilities = platform->capabilities(ptd::Probe::Live);
+        const auto capabilities = platform->inspect().result();
         QTextStream out(stdout);
         out << "Qt platform: " << QGuiApplication::platformName()
             << "\nAudio input count: " << QMediaDevices::audioInputs().size()
             << "\nTray available: " << QSystemTrayIcon::isSystemTrayAvailable()
-            << "\nGlobalShortcuts available: " << capabilities.shortcuts.available << "\n";
+            << "\nGlobalShortcuts available: " << capabilities.shortcuts.available << "\n"
+            << capabilities.notes.join("\n") << "\n";
         return 0;
     }
     const auto directory = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);

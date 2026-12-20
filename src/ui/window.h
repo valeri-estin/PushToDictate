@@ -95,7 +95,7 @@ class Window : public QMainWindow {
     DirectTarget jobDirectTarget_, outputTestDirectTarget_;
     bool jobUsesDirect_ = false, testUsesDirect_ = false;
     QSqlDatabase history_;
-    bool headless_ = false;
+    bool headless_ = false, shortcutsAvailable_ = false;
     bool busy_ = false, ready_ = false, internal_ = false, timedOut_ = false, meter_ = false,
          quitting_ = false;
     QString activeModel_, pending_, lastLanguage_;

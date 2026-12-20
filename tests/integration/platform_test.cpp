@@ -1,6 +1,7 @@
 #include "fakes/desktop.h"
 #include "ui/window.h"
 #include <QApplication>
+#include <QLabel>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTextEdit>
@@ -47,6 +48,13 @@ int main(int argc, char **argv) {
     auto *direct = window.findChild<QPushButton *>("grantDirect");
     auto *preview = window.findChild<QTextEdit *>("pendingText");
     CHECK(prepare && enable && direct && preview);
+    auto *check = window.findChild<QPushButton *>("checkComponents");
+    auto *report = window.findChild<QLabel *>("componentReport");
+    CHECK(check && report && report->text().isEmpty());
+    check->click();
+    CHECK(!check->isEnabled());
+    app.processEvents();
+    CHECK(check->isEnabled() && report->text().contains("fixture report"));
     auto &key = desktop.trigger();
     CHECK(prepare->isEnabled() && !enable->isEnabled());
     prepare->click();

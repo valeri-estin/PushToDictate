@@ -42,13 +42,13 @@ uninstall-launcher:
 # Install the already built Fcitx5 add-on (administrator password required).
 install-fcitx5:
     test -s build/libpushtodictate-fcitx5.so || { echo 'Build the Fcitx5 add-on with just build first.'; exit 1; }
-    sudo install -Dm755 build/libpushtodictate-fcitx5.so "/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/fcitx5/libpushtodictate-fcitx5.so"
+    dir=$(bash tools/fcitx-addon-dir.sh) && sudo install -Dm755 build/libpushtodictate-fcitx5.so "$dir/libpushtodictate-fcitx5.so"
     sudo install -Dm644 src/platform/linux/fcitx/pushtodictate.conf /usr/share/fcitx5/addon/pushtodictate.conf
-    cmp -s build/libpushtodictate-fcitx5.so "/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/fcitx5/libpushtodictate-fcitx5.so" || { echo 'Installed Fcitx5 add-on differs from the current build.'; exit 1; }
-    echo 'Current Fcitx5 add-on installed and verified. Restart Fcitx5 through KDE Virtual Keyboard.'
+    dir=$(bash tools/fcitx-addon-dir.sh) && cmp -s build/libpushtodictate-fcitx5.so "$dir/libpushtodictate-fcitx5.so" || { echo 'Installed Fcitx5 add-on differs from the current build.'; exit 1; }
+    echo 'Current Fcitx5 add-on installed and verified. Restart Fcitx5 through your desktop settings.'
 # Remove only the installed PushToDictate Fcitx5 add-on.
 uninstall-fcitx5:
-    sudo rm -f "/usr/lib/$(dpkg-architecture -qDEB_HOST_MULTIARCH)/fcitx5/libpushtodictate-fcitx5.so" /usr/share/fcitx5/addon/pushtodictate.conf
+    dir=$(bash tools/fcitx-addon-dir.sh) && sudo rm -f "$dir/libpushtodictate-fcitx5.so" /usr/share/fcitx5/addon/pushtodictate.conf
 # Remove only this project's installed binary and desktop entry.
 uninstall:
     rm -f "$HOME/.local/bin/pushtodictate" "$HOME/.local/share/applications/dev.estin.PushToDictate.desktop"

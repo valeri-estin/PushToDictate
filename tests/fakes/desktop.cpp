@@ -8,7 +8,7 @@ Desktop::Desktop() {
     strings.directProtected = "protected";
     strings.directUnconfirmed = "unknown";
 }
-PlatformCapabilities Desktop::capabilities(Probe) const {
+PlatformCapabilities Desktop::support() const {
     return {{true, keys.available(), keys.bound()},
             {true, true, paste.granted},
             {true, true, direct.granted},

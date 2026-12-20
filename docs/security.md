@@ -53,3 +53,15 @@ Delivery decisions use typed results independently of translated messages.
 Tests cover lost grants, stale release, protected targets, lock cleanup,
 changes during copying and preservation of foreign autostart entries.
 Real field detection, delivery and hardware behavior still need session tests.
+
+## Linux component detection · 2026-12-20
+
+The startup check reads fixed portal properties and accessibility state with
+bounded timeouts and service activation disabled. It asks the session bus only
+about the two Fcitx5 names and checks for an executable without running it.
+Desktop names affect presentation and compatibility workarounds. They never
+authorize output or select a privileged command. The UI displays plain text.
+No transcript, field contents or audio enter the report. The optional module
+recipes remain explicit administrative operations with restricted system paths.
+No new elevated process, installer, permission grant or automatic download is
+part of detection. Real GNOME lock and application focus behavior remain open.

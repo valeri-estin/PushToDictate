@@ -180,3 +180,22 @@ The saved-adapter test failed before an explicit ID check was added and passed
 afterwards. No real audio was recorded or text injected into user applications.
 Follow the [device checklist](08-tests.md#desktop-adapter-regression-checks)
 before merging into development.
+
+## 2026-12-20 · Linux desktop compatibility, first pass
+
+- The initial simulated Ubuntu GNOME case reproduced KDE-only instructions.
+  The two isolated profiles now verify different first-registration behavior,
+  desktop-specific lock events and the existing press/release and output flow.
+- A missing-service test exposed unintended D-Bus service activation. Explicit
+  no-autostart property reads fixed it. The tests also cover disabled AT-SPI,
+  pointer-only RemoteDesktop and no grants during discovery. The offscreen
+  fake now skips real audio enumeration even on an explicit refresh.
+- `just check` passed 10/10. `just platform-test`, `just core-test`,
+  `just lint` and the 309-key translation and placeholder check passed. A
+  fresh build of the portal tests without LayerShellQt and Fcitx5 development
+  integration passed both profiles. The optional module install recipe was
+  dry-run only. Debian resolved the existing multiarch location.
+- Live Debian 13 KDE Wayland reported two audio inputs, a tray, GlobalShortcuts
+  v1, RemoteDesktop v2 with keyboard support, enabled AT-SPI and running Fcitx5
+  and add-on services. No user microphone capture, binding or insertion was
+  performed. Other distributions still require live checks in the Linux matrix.

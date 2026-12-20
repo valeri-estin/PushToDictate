@@ -140,7 +140,12 @@ class Desktop final : public IPlatformServices, public IClipboard, public IOverl
     IAutostart &autostart() override {
         return *this;
     }
-    PlatformCapabilities capabilities(Probe) const override;
+    PlatformCapabilities support() const override;
+    QFuture<PlatformCapabilities> inspect() const override {
+        auto report = support();
+        report.notes << "fixture report";
+        return QtFuture::makeReadyValueFuture(report);
+    }
     QString sessionName() const override {
         return "test";
     }

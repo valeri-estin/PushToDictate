@@ -1,4 +1,5 @@
 #include "portal.h"
+#include "platform/linux/session.h"
 #include <QDBusArgument>
 #include <QDBusConnection>
 #include <QDBusInterface>
@@ -35,9 +36,6 @@ const QString sessionToken = "pushtodictate_global_shortcuts";
 QString token() {
     return "ptd_" + QUuid::createUuid().toString(QUuid::Id128);
 }
-bool kdeSession() {
-    return qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive);
-}
 } // namespace
 Portal::Portal(QObject *parent) : ITrigger(parent) {
     qDBusRegisterMetaType<Shortcut>();
@@ -54,6 +52,9 @@ Portal::Portal(QObject *parent) : ITrigger(parent) {
                 SLOT(sessionClosed(QDBusMessage)));
     bus.connect("org.freedesktop.ScreenSaver", QString(), "org.freedesktop.ScreenSaver", "ActiveChanged",
                 this, SLOT(screenLocked(bool)));
+    if (isDesktop("GNOME"))
+        bus.connect("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver",
+                    "ActiveChanged", this, SLOT(screenLocked(bool)));
     bus.connect("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged",
                 QStringList{service}, "sss", this, SLOT(serviceOwnerChanged(QString, QString, QString)));
 }
@@ -204,9 +205,11 @@ void Portal::describeAssignments() {
     if (bound()) {
         emit status(tr("Diktat: %1 · Übernahme: %2. Zum Diktieren die Taste halten und loslassen.")
                         .arg(dictation_, confirmation_.isEmpty() ? tr("unbelegt") : confirmation_));
-    } else {
+    } else if (kdeSession()) {
         emit status(tr("Noch keine Diktattaste zugewiesen. Wähle sie in den KDE-Systemeinstellungen und "
                        "klicke dort auf Anwenden."));
+    } else {
+        emit status(tr("Noch keine Diktattaste zugewiesen. Prüfe die Tastenkürzel deines Desktops."));
     }
 }
 void Portal::shortcutsChanged(const QDBusMessage &message) {

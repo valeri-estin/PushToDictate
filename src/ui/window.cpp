@@ -14,6 +14,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QFrame>
+#include <QFutureWatcher>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -139,10 +140,9 @@ QString displayLanguage(const QJsonObject &config) {
 }
 } // namespace
 Window::Window(IPlatformServices &platform, bool headless, QWidget *parent)
-    : QMainWindow(parent), capture_(this), platform_(platform),
-      support_(platform.capabilities(Probe::SupportOnly)), trigger_(platform.trigger()),
-      focus_(platform.focus()), output_(platform.pasteOutput()), direct_(platform.directOutput()),
-      overlay_(platform.overlay()), tray_(this), headless_(headless) {
+    : QMainWindow(parent), capture_(this), platform_(platform), support_(platform.support()),
+      trigger_(platform.trigger()), focus_(platform.focus()), output_(platform.pasteOutput()),
+      direct_(platform.directOutput()), overlay_(platform.overlay()), tray_(this), headless_(headless) {
     setWindowTitle("PushToDictate");
     resize(1100, 820);
     setMinimumSize(720, 550);
@@ -857,6 +857,7 @@ void Window::setupUi() {
         connect(toggle, &QCheckBox::toggled, this, [this, key](bool on) { setOption("feedback", key, on); });
     }
     auto *overlayToggle = new QCheckBox(tr("Aufnahme-Overlay"));
+    overlayToggle->setEnabled(support_.overlay.supported);
     overlayToggle->setChecked(settings_.group("feedback").value("overlay").toBool());
     feedback->addWidget(overlayToggle);
     connect(overlayToggle, &QCheckBox::toggled, this,
@@ -1014,6 +1015,7 @@ void Window::setupUi() {
         }
     });
     auto *close = new QCheckBox(tr("Beim Schließen im Systembereich behalten"));
+    close->setEnabled(QSystemTrayIcon::isSystemTrayAvailable());
     close->setChecked(settings_.group("app").value("closeToTray").toBool());
     general->addWidget(close);
     connect(close, &QCheckBox::toggled, this, [this](bool on) { setOption("app", "closeToTray", on); });
@@ -1036,6 +1038,7 @@ void Window::setupUi() {
         }
     });
     auto *startHidden = new QCheckBox(tr("Beim Anmelden im Hintergrund starten"));
+    startHidden->setEnabled(QSystemTrayIcon::isSystemTrayAvailable());
     startHidden->setObjectName("startHidden");
     startHidden->setChecked(settings_.group("app").value("startHidden").toBool());
     general->addWidget(startHidden);
@@ -1084,7 +1087,30 @@ void Window::setupUi() {
     diag->addWidget(diagnostics_);
     auto *check = button(tr("Fähigkeiten prüfen"));
     diag->addWidget(check);
-    connect(check, &QPushButton::clicked, this, &Window::refresh);
+    check->setObjectName("checkComponents");
+    auto *components = label("", "muted");
+    components->setObjectName("componentReport");
+    diag->addWidget(components);
+    auto *probe = new QFutureWatcher<PlatformCapabilities>(this);
+    connect(probe, &QFutureWatcher<PlatformCapabilities>::finished, this, [this, probe, components, check] {
+        auto result = probe->result();
+        shortcutsAvailable_ = result.shortcuts.available;
+        if (!QSystemTrayIcon::isSystemTrayAvailable())
+            result.notes << tr("Kein Systembereich erkannt. Beim Schließen wird die App beendet.");
+        if (!headless_ && QMediaDevices::audioInputs().isEmpty())
+            result.notes << tr("Kein Mikrofon erkannt. Prüfe die Audioeinstellungen.");
+        components->setText(result.notes.join("\n\n"));
+        check->setEnabled(true);
+        refresh();
+    });
+    auto inspect = [this, probe, components, check] {
+        check->setEnabled(false);
+        components->setText(tr("Systemkomponenten werden geprüft …"));
+        probe->setFuture(platform_.inspect());
+    };
+    connect(check, &QPushButton::clicked, this, inspect);
+    if (!headless_)
+        inspect();
     for (auto *layout : layouts)
         layout->addStretch();
     updatePending();
@@ -1163,7 +1189,7 @@ void Window::refresh() {
     diagnostics_->setText(platform_.labels().diagnostics.arg(
         platform_.sessionName(), QString::fromLatin1(qVersion()),
         headless_ ? tr("Geräteprüfung im Headless-Test deaktiviert")
-                  : (trigger_.available() ? tr("verfügbar") : tr("nicht verfügbar")),
+                  : (trigger_.bound() || shortcutsAvailable_ ? tr("verfügbar") : tr("nicht verfügbar")),
         trigger_.bound() ? trigger_.dictationShortcut() : tr("unbelegt"),
         outputMode_ ? outputMode_->currentText() +
                           (usesDirect() ? (direct_.authorized() ? platform_.labels().directConnected
@@ -1812,7 +1838,8 @@ void Window::saveHistory(const SpeechResult &result) {
     refreshHistory();
 }
 void Window::closeEvent(QCloseEvent *event) {
-    if (!quitting_ && tray_.isVisible() && settings_.group("app").value("closeToTray").toBool()) {
+    if (!quitting_ && tray_.isVisible() && QSystemTrayIcon::isSystemTrayAvailable() &&
+        settings_.group("app").value("closeToTray").toBool()) {
         hide();
         event->ignore();
     } else {

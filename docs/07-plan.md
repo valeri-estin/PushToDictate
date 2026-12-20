@@ -24,3 +24,16 @@ Jedes Paket endet mit kompilierbarem Stand, relevanten Tests und aktualisiertem 
 ## Ergänzung 1.1
 
 P2 umfasst Schema 2 und Auswahlvalidierung. P3 umfasst S3 mit Testadapter und echtem Modell. P4 prüft den Sprachwechsel ohne Neustart. P5 und P6 verwenden dieselbe Mehrfachauswahl. Vor P7 T27–T33 ausführen. Die dauerhafte Widget-Variante gehört nicht zur Abnahme von P7.
+
+## Linux compatibility and distribution backlog
+
+1. Validate the current desktop probes on Fedora KDE and Kubuntu, then GNOME
+   on Ubuntu and Fedora. Record the version, session, permissions, fallback
+   and real test results for each combination. Track X11 separately.
+2. **Deferred installer** — evaluate a self-contained Linux download and
+   native distribution packages. Bundle redistributable runtime libraries,
+   check the target's remaining prerequisites, verify artifacts and support
+   removal. Require explicit consent for optional system changes.
+3. **Deferred first-run wizard** — reuse the read-only diagnostics, explain
+   unavailable features, guide permissions and explicit model selection, then
+   test a shortcut and Unicode paste. Keep manual preview usable if skipped.

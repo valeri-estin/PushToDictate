@@ -98,3 +98,22 @@ It skips the Linux backend, packaging and native service tests. The native
 `just check` also runs the shared test. Windows, macOS and additional Linux
 desktop environments still need native integration and device validation.
 See the [adapter guide](docs/decisions/0002-platform-services.md).
+
+### Checking other Linux desktops
+
+Open **Diagnostics → System check**. PushToDictate checks the current session on
+startup. Use **Check capabilities** after starting a service or changing your
+desktop configuration. The report identifies the distribution and desktop,
+checks global shortcuts and keyboard simulation separately, and reports
+accessibility, optional Fcitx5, the overlay and missing audio inputs or tray.
+A service can be unavailable because it is stopped or inaccessible. A warning
+alone is insufficient evidence that a package needs to be installed.
+
+Without global shortcuts, hold the recording button in the window. Without a
+verified insertion path, use preview and manual copy. The window remains
+accessible at login without a tray. GNOME uses the window status instead of
+the LayerShellQt overlay. The app does not install software or grant permissions.
+
+The native build also needs Qt Concurrent from Qt Base. Run `just diagnose`
+for tool and library discovery without a Debian package database. See the
+[Linux validation matrix](docs/03-linux.md#linux-desktop-coverage) for scope.

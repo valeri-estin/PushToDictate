@@ -66,3 +66,23 @@ Der kontrollierte Vergleich unter Brave Origin 1.100.62 mit zwei temporären Bro
 Fcitx5 5.1.12 ist für Debian 13 verfügbar und kann unter KDE Wayland als virtuelle Tastatur vom Compositor gestartet werden. Ein optionales natives Add-on stellt die direkte Textausgabe über den tatsächlichen Fcitx5-Eingabekontext bereit. Die Hauptanwendung verbindet sich nach ausdrücklicher Auswahl des Ausgabewegs mit dem Add-on und verwendet denselben bestätigten Unicode-Einfügetest wie beim Portal. Der Modus wird pro Ausgabeweg erneut bestätigt. Der direkte Commit benötigt weder Zwischenablage noch simulierte Tastendrücke.
 
 Beim Aufnahmestart bezieht die Anwendung eine einmalige, zeitlich begrenzte Referenz für einen fokussierten Kontext mit `SurroundingText`-Fähigkeit oder einer vollständigen D-Bus-IME-Kompositionsfähigkeit (`Preedit`, `FormattedPreedit`, `ClientUnfocusCommit`) eines benannten Programms. Der zweite Weg unterstützt Chromium-/Electron-Clients, die bewusst keinen umgebenden Text übermitteln. Der Adapter liest den umgebenden Text nicht aus. Fcitx-Fokus-, Reset-, Capability-, Cursorrechteck- und Kontextänderungen entziehen die Referenz. Passwort-, sensible, Terminal- und deaktivierte Kontexte sowie Kitty sind ausgeschlossen. Vor dem Commit wird derselbe Kontext erneut geprüft; fehlende oder unklare Rückmeldungen behalten den Vorschaupfad, ohne automatisch auf das Portal zu wechseln oder einen Commit zu wiederholen. Installation und Testverfahren siehe [06-setup.md](06-setup.md).
+
+## Linux desktop coverage
+
+| Environment | Current evidence | Next verification |
+|---|---|---|
+| Debian 13, Plasma, Wayland | Reference desktop. Live capability probe and isolated portal tests. | Recheck actual recording and insertion after changes. |
+| Fedora KDE, Kubuntu, openSUSE Plasma | Shared Plasma adapter and distribution-independent diagnostics. | Native build, Fcitx5 directory, shortcut restore, overlay, Kate and browser insertion on each target. |
+| Ubuntu and Fedora GNOME | Simulated composite desktop ID, shortcut lifecycle, GNOME lock signal and portal keyboard capability. | Live portal versions, hold/release, lock, input method and tray availability. |
+| Cinnamon, Xfce and other X11 sessions | Generic Qt window, portal discovery and preview fallback. | Native builds and real device tests. No dedicated X11 shortcut or injection backend. |
+
+Distribution names are descriptive. The running session and exposed interfaces
+determine available features. The probe reads GlobalShortcuts version and
+RemoteDesktop keyboard device support separately. A stopped portal is reported
+as unavailable. Recheck after it starts. An advertised capability cannot prove
+field continuity or user authorization. An active Fcitx5 service and add-on
+still require a verified connection and a successful insertion test.
+
+Build requirements remain Qt 6.8 or later and the common dependencies in the
+README. A missing required shared library can prevent launch. Use the shell
+diagnostics in that case. No automatic dependency repair is performed.

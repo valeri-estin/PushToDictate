@@ -59,3 +59,14 @@ Unter **Allgemein** die Optionen **Beim Anmelden starten**, **Beim Anmelden im H
 ## KDE-Anwendungsstarter
 
 `just install-launcher` legt den Anwendungsmenü-Eintrag für den vorhandenen Projekt-Build im XDG-Anwendungsverzeichnis des Benutzers an. Danach **PushToDictate** im KDE-Anwendungsstarter oder in KRunner suchen und bei Bedarf an Taskleiste oder Favoriten anheften. Der Eintrag verwendet den absoluten Pfad zu `build/pushtodictate`, sodass derselbe Starter auch neu erstellte Builds öffnet. `just uninstall-launcher` entfernt ausschließlich den verwalteten Menüeintrag. Der Autostart im Hintergrund bleibt separat unter **Allgemein** einstellbar. Für den Starter sind keine Administratorrechte erforderlich.
+
+## Other Linux distributions
+
+Use `just diagnose` to identify the session, available development tools and
+pkg-config modules. Debian package names above apply to Debian. The probe
+checks runtime services independently. Qt Concurrent is part of Qt Base.
+For optional Fcitx5 builds, CMake uses the module path exported by Fcitx5.
+The existing manual install/remove recipes check Debian multiarch and standard
+system lib64/lib directories and stop when no matching directory is found.
+Check `bash tools/fcitx-addon-dir.sh` before using those optional recipes.
+No system installation is needed to run the diagnostics in a working build.

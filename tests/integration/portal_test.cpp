@@ -90,7 +90,9 @@ class FakePortal : public QDBusVirtualObject {
     bool handleMessage(const QDBusMessage &message, const QDBusConnection &bus) override {
         const auto method = message.member();
         if (message.interface() == "org.freedesktop.DBus.Properties" && method == "Get") {
-            bus.send(message.createReply(QVariant::fromValue(QDBusVariant(uint(1)))));
+            const bool devices = message.arguments().value(1).toString() == "AvailableDeviceTypes";
+            bus.send(
+                message.createReply(QVariant::fromValue(QDBusVariant(devices ? deviceTypes_ : uint(1)))));
             return true;
         }
         if (message.interface() == "org.freedesktop.portal.Session" && method == "Close") {
@@ -102,7 +104,11 @@ class FakePortal : public QDBusVirtualObject {
             return true;
         }
         if (message.interface() == control) {
-            if (method == "Assign") {
+            if (method == "PointerOnly") {
+                deviceTypes_ = 2;
+            } else if (method == "Keyboard") {
+                deviceTypes_ = 1;
+            } else if (method == "Assign") {
                 dictation_ = "Ins";
                 confirmation_ = "F14";
                 signal(bus, "ShortcutsChanged",
@@ -174,6 +180,7 @@ class FakePortal : public QDBusVirtualObject {
     }
 
   private:
+    uint deviceTypes_ = 1;
     QVariant shortcuts() const {
         QList<TestShortcut> actions;
         if (hasActions_)
@@ -239,12 +246,16 @@ int main(int argc, char **argv) {
         std::cout << "ready" << std::endl;
         return app.exec();
     }
-    qputenv("XDG_CURRENT_DESKTOP", "KDE");
+    const bool kde = !app.arguments().contains("--gnome");
+    qputenv("XDG_CURRENT_DESKTOP", kde ? "KDE" : "ubuntu:GNOME");
+    const int initial = kde ? 2 : 1;
     QProcess backend;
     backend.start(app.applicationFilePath(), {"--fake-portal"});
     CHECK(backend.waitForReadyRead(5000));
     CHECK(backend.readAllStandardOutput().contains("ready"));
     auto platform = ptd::PlatformFactory::create();
+    CHECK(platform->labels().shortcutLocation.contains("KDE") == kde);
+    CHECK(platform->labels().privacy.contains("KDE") == kde);
     auto &focus = platform->focus();
     auto &login = platform->autostart();
     QString error;
@@ -261,9 +272,19 @@ int main(int argc, char **argv) {
     CHECK(entry.open(QIODevice::ReadOnly) && entry.readAll() == "unmanaged");
     CHECK(platform->pasteOutput().id() == "portal" && platform->directOutput().id() == "fcitx");
     CHECK(focus.accessibility() == ptd::AccessibilityStatus::Disabled);
+    const auto report = platform->inspect().result();
+    CHECK(report.shortcuts.available && !report.shortcuts.authorized);
+    CHECK(!report.direct.available && !report.paste.available && !report.overlay.available);
+    CHECK(report.notes.join(" ").contains(kde ? "KDE" : "ubuntu:GNOME"));
     CHECK(focus.accessibility() == ptd::AccessibilityStatus::Disabled);
     CHECK(focus.enableAccessibility());
     CHECK(focus.accessibility() == ptd::AccessibilityStatus::Enabled);
+    const auto enabled = platform->inspect().result();
+    CHECK(enabled.paste.available == enabled.paste.supported);
+    CHECK(!enabled.paste.authorized);
+    call("PointerOnly");
+    CHECK(!platform->inspect().result().paste.available);
+    call("Keyboard");
     auto &portal = platform->trigger();
     int pressed = 0, released = 0, confirmed = 0, lost = 0;
     QObject::connect(&portal, &ptd::ITrigger::pressed, [&] { ++pressed; });
@@ -272,8 +293,8 @@ int main(int argc, char **argv) {
     QObject::connect(&portal, &ptd::ITrigger::lost, [&] { ++lost; });
     portal.bind();
     CHECK(until([&] { return !portal.pending(); }));
-    CHECK(counts(2, 1));    // First KDE registration reattaches once to its newly created component.
-    CHECK(!portal.bound()); // KDE initially returns action names, but no assigned key.
+    CHECK(counts(initial, 1)); // First KDE registration reattaches once to its newly created component.
+    CHECK(!portal.bound());    // KDE initially returns action names, but no assigned key.
     call("Assign");
     CHECK(until([&] { return portal.bound() && portal.dictationShortcut() == "Ins"; }));
     call("Press", {"dictate"});
@@ -289,10 +310,10 @@ int main(int argc, char **argv) {
     portal.close();
     portal.restore();
     CHECK(until([&] { return portal.bound() && !portal.pending(); }));
-    CHECK(counts(3, 1));
+    CHECK(counts(initial + 1, 1));
     portal.bind();
     CHECK(until([&] { return portal.bound() && !portal.pending(); }));
-    CHECK(counts(4, 2));
+    CHECK(counts(initial + 2, 2));
     auto &output = platform->pasteOutput();
     CHECK(!output.requestPaste());
     output.authorize();
@@ -310,11 +331,16 @@ int main(int argc, char **argv) {
     CHECK(released == 1); // The disappearing service cannot fabricate a release or output.
     CHECK(focus.accessibility() == ptd::AccessibilityStatus::Unavailable);
     CHECK(!focus.enableAccessibility());
+    const auto missing = platform->inspect().result();
+    CHECK(!missing.shortcuts.available && !missing.paste.available);
+    CHECK(missing.notes.join(" ").contains("GlobalShortcuts"));
     auto bus = QDBusConnection::sessionBus();
-    CHECK(bus.registerService("org.freedesktop.ScreenSaver"));
+    const QString screen = kde ? "org.freedesktop.ScreenSaver" : "org.gnome.ScreenSaver";
+    CHECK(bus.registerService(screen));
     bool locked = false;
     QObject::connect(&platform->session(), &ptd::ISessionMonitor::locked, [&] { locked = true; });
-    auto lock = QDBusMessage::createSignal("/ScreenSaver", "org.freedesktop.ScreenSaver", "ActiveChanged");
+    auto lock =
+        QDBusMessage::createSignal(kde ? "/ScreenSaver" : "/org/gnome/ScreenSaver", screen, "ActiveChanged");
     lock << true;
     CHECK(bus.send(lock));
     CHECK(until([&] { return locked; }));

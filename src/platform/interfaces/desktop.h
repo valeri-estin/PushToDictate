@@ -1,5 +1,6 @@
 #pragma once
 #include "target.h"
+#include <QFuture>
 #include <QObject>
 #include <memory>
 
@@ -85,7 +86,6 @@ class IAutostart {
     virtual bool update(bool enabled, QString &error) = 0;
     virtual bool enabled() const = 0;
 };
-enum class Probe { SupportOnly, Live };
 struct Capability {
     bool supported = false;
     bool available = false;
@@ -93,6 +93,7 @@ struct Capability {
 };
 struct PlatformCapabilities {
     Capability shortcuts, paste, direct, overlay, autostart;
+    QStringList notes;
 };
 struct PlatformLabels {
     QString directUnavailable;
@@ -129,7 +130,8 @@ class IPlatformServices {
     virtual IClipboard &clipboard() = 0;
     virtual IOverlay &overlay() = 0;
     virtual IAutostart &autostart() = 0;
-    virtual PlatformCapabilities capabilities(Probe probe) const = 0;
+    virtual PlatformCapabilities support() const = 0;
+    virtual QFuture<PlatformCapabilities> inspect() const = 0;
     virtual QString sessionName() const = 0;
     virtual const PlatformLabels &labels() const = 0;
 };
