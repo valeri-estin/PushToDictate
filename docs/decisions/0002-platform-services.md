@@ -57,3 +57,15 @@ Concurrent using a value snapshot. The window watches one request at a time
 and can refresh it explicitly. Results are advisory and never replace the
 per-job authorization and target checks. Native calls are kept out of the
 shared UI. KDE reattachment and Klipper remain specific to Plasma.
+
+## Windows preview adapter
+
+Windows uses the native x64 MSYS2 UCRT64 toolchain with the same Qt,
+libsamplerate and pinned CPU whisper.cpp stack. CMake selects one factory
+before Linux dependency discovery. Windows session notifications and
+RegisterHotKey belong to a hidden native window on the GUI thread.
+The trigger checks key state only for its registered combination and polls
+F9 only during a hold. Lock or disconnect cancels the hold without committing
+a release. Without session notifications the global shortcut is unavailable.
+Use the shared preview and explicit copy until a verified editable target
+and protection checks exist. Reject both automatic routes in the adapter.

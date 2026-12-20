@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QLocalServer>
@@ -46,7 +47,14 @@ int main(int argc, char **argv) {
     const auto directory = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     const bool autostart = app.arguments().contains("--autostart");
     QLockFile lock(directory + "/pushtodictate.lock");
+#ifdef Q_OS_WIN
+    // A named pipe cannot contain a filesystem path. Scope it to the user's runtime directory.
+    const QString serverName =
+        "pushtodictate-" +
+        QString::fromLatin1(QCryptographicHash::hash(directory.toUtf8(), QCryptographicHash::Sha256).toHex());
+#else
     const QString serverName = directory + "/pushtodictate.sock";
+#endif
     if (!lock.tryLock(0)) {
         if (autostart)
             return 0;

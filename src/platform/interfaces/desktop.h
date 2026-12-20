@@ -118,6 +118,7 @@ struct PlatformLabels {
     QString directInactive;
     QString pasteActive;
     QString pasteInactive;
+    QString boundAction;
 };
 class IPlatformServices {
   public:

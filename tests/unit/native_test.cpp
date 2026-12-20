@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QUuid>
 #include <cmath>
 #include <cstring>
 #include <iostream>
@@ -24,6 +25,10 @@ int main(int argc, char **argv) {
     QCoreApplication app(argc, argv);
     app.setOrganizationName("PTD-Test");
     app.setApplicationName("Settings");
+#ifdef Q_OS_WIN
+    // Windows ignores XDG_CONFIG_HOME. Never reuse settings across test runs.
+    app.setApplicationName(app.applicationName() + QUuid::createUuid().toString(QUuid::Id128));
+#endif
     ptd::Settings settings;
     CHECK(settings.group("speech").value("languageMode").toString() == "selected");
     CHECK(settings.group("audio").value("maxSeconds").toInt() == 120);

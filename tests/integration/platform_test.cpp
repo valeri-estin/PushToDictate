@@ -5,6 +5,7 @@
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTextEdit>
+#include <QUuid>
 
 #define CHECK(condition)                                                                                     \
     do {                                                                                                     \
@@ -23,6 +24,10 @@ int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setApplicationName("PushToDictatePlatformTest");
 
+#ifdef Q_OS_WIN
+    // Windows ignores XDG_CONFIG_HOME. Never reuse settings across test runs.
+    app.setApplicationName(app.applicationName() + QUuid::createUuid().toString(QUuid::Id128));
+#endif
     ptd::Settings settings;
     auto output = settings.group("output");
     output["adapter"] = "unavailable-adapter";

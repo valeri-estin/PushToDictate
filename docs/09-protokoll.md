@@ -211,3 +211,15 @@ before merging into development.
   private session bus as UID 10001 with all capabilities dropped.
 - Shell syntax and actionlint passed. The container runs do not establish
   hardware or live Wayland compatibility.
+
+## Windows x64 preview adapter
+
+- Reproduced the missing hold handler with the new test before implementation.
+  The standalone test now passes stale, repeated, released and cancelled holds.
+  Formatting and both workflow definitions passed clang-format and actionlint.
+- Windows CI requires the native executable and seven headless tests, including
+  the real offscreen adapter, model fixture, preview and lock-signal cleanup.
+  See the commit checks for the native build result.
+- Physical key registration, WTS delivery, microphone, system tray and model
+  paths on a live Windows desktop remain unverified. No automatic paste,
+  protected-field recognition or installable Windows package is claimed.

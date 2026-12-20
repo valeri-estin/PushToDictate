@@ -4,6 +4,8 @@ Local push-to-talk dictation for Debian 13, KDE Plasma 6 and Wayland. Native Qt 
 
 English is the default interface language. To switch to German, choose **General → Interface language → Deutsch**, select **Quit** from the tray, and reopen PushToDictate. To switch back, choose **Allgemein → Oberflächensprache → English**, select **Beenden**, and reopen the app. Dictation languages are independent. KDE dialogs follow the desktop language.
 
+[Windows x64 development build](docs/windows.md) supports manual preview and an opt-in fixed shortcut. Linux remains the reference desktop.
+
 ## Build and run on Debian 13
 
 From the project directory, install the development packages once (the command requires your administrator password):

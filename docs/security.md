@@ -79,3 +79,17 @@ Only tracked files enter the build context. Distribution package installation
 runs as container root. Compilation and tests run as an unprivileged user
 without Linux capabilities, host mounts or desktop devices. Images and package
 repositories change over time, so inspect package updates when a job regresses.
+
+## Windows preview and CI
+
+The native adapter has no keyboard hook, input injection, elevated service
+or automatic clipboard write. It handles only the registered shortcut and
+session messages for its own hidden window. Offscreen tests cover rejection
+of output requests and preview clearing on the lock signal. Verify actual
+session delivery, microphone permissions and inherited profile ACLs on
+Windows before release. Unix permission flags cannot establish Windows ACLs.
+
+The public-only Windows job uses the standard windows-2025 runner, a
+35-minute limit, read-only checkout without persisted credentials and
+commit-pinned actions. MSYS2 package caching is disabled. Rolling packages
+are a remaining supply-chain dependency. No artifacts or secrets are used.

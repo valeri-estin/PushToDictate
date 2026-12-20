@@ -878,8 +878,10 @@ void Window::setupUi() {
     auto *output = card(layouts[6], tr("Einfügen"));
     outputMode_ = new QComboBox;
     outputMode_->addItem(tr("Vorschau"), "preview");
-    outputMode_->addItem(tr("Nur kopieren"), "clipboard");
-    outputMode_->addItem(tr("Automatisch einfügen"), "automatic");
+    if (support_.paste.supported || support_.direct.supported) {
+        outputMode_->addItem(tr("Nur kopieren"), "clipboard");
+        outputMode_->addItem(tr("Automatisch einfügen"), "automatic");
+    }
     row(output, tr("Ausgabemodus"))->addWidget(outputMode_);
     connect(outputMode_, &QComboBox::activated, this, [this](int index) {
         const auto mode = outputMode_->itemData(index).toString();
@@ -1207,7 +1209,8 @@ void Window::refreshTrigger() {
     if (trigger_.bound()) {
         triggerState_->setText(trigger_.dictationShortcut());
         triggerLink_->setText(trigger_.dictationShortcut() + " ›");
-        bindShortcut_->setText(tr("Globale Taste ändern"));
+        bindShortcut_->setText(platform_.labels().boundAction.isEmpty() ? tr("Globale Taste ändern")
+                                                                        : platform_.labels().boundAction);
     } else {
         triggerState_->setText(trigger_.pending() ? tr("Verbindung wird eingerichtet …")
                                : stored.isEmpty() ? tr("Noch nicht festgelegt")
