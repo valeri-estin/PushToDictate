@@ -1,4 +1,5 @@
 #include "overlay.h"
+#include "translations.h"
 #include <QApplication>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -48,6 +49,7 @@ int runOverlay(int argc, char **argv) {
 #else
     LayerShellQt::Shell::useLayerShell();
     QApplication app(argc, argv);
+    Translations translations(app.arguments().contains("--de"));
     if (!QGuiApplication::platformName().startsWith("wayland"))
         return 1;
     QWidget window(nullptr,

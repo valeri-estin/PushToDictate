@@ -1,11 +1,11 @@
 #include "ui/overlay.h"
+#include "ui/translations.h"
 #include "ui/window.h"
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
-#include <QLibraryInfo>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QLockFile>
@@ -19,9 +19,8 @@
 #include <QTextEdit>
 #include <QTextStream>
 #include <QTimer>
-#include <QTranslator>
 int main(int argc, char **argv) {
-    if (argc == 2 && QByteArray(argv[1]) == "--overlay")
+    if (argc >= 2 && QByteArray(argv[1]) == "--overlay")
         return ptd::runOverlay(argc, argv);
     if (argc == 3 && QByteArray(argv[1]) == "--probe-model") {
         QCoreApplication app(argc, argv);
@@ -33,9 +32,6 @@ int main(int argc, char **argv) {
     app.setOrganizationName("PushToDictate");
     app.setDesktopFileName("dev.estin.PushToDictate");
     app.setQuitOnLastWindowClosed(false);
-    QTranslator qtTranslator;
-    if (qtTranslator.load("qtbase_de", QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
-        app.installTranslator(&qtTranslator);
     if (app.arguments().contains("--probe-environment")) {
         ptd::Portal portal;
         QTextStream out(stdout);
@@ -74,6 +70,8 @@ int main(int argc, char **argv) {
         dark.setColor(QPalette::Text, Qt::white);
         QApplication::setPalette(dark);
     }
+    const bool useGerman = ptd::Settings().group("app").value("interfaceLanguage") == "de";
+    ptd::Translations translations(useGerman);
     ptd::Window window(headless);
     QObject::connect(&server, &QLocalServer::newConnection, &window, [&] {
         while (auto *peer = server.nextPendingConnection()) {
@@ -88,6 +86,20 @@ int main(int argc, char **argv) {
         window.show();
     if (app.arguments().contains("--smoke-test")) {
         QTimer::singleShot(100, &app, [&] {
+            auto *language = window.findChild<QComboBox *>("interfaceLanguage");
+            const bool german = app.arguments().contains("--expect-german");
+            if (!language || language->currentData().toString() != (german ? "de" : "en")) {
+                app.exit(1);
+                return;
+            }
+            const auto speech = ptd::Settings().group("speech");
+            language->setCurrentIndex(german ? 0 : 1);
+            const ptd::Settings saved;
+            if (saved.group("speech") != speech ||
+                saved.group("app").value("interfaceLanguage").toString() != (german ? "en" : "de")) {
+                app.exit(1);
+                return;
+            }
             auto *models = window.findChild<QComboBox *>("installedModels");
             auto *activate = window.findChild<QPushButton *>("activateModel");
             auto *recommended = window.findChild<QPushButton *>("recommendedDownload");
@@ -98,6 +110,7 @@ int main(int argc, char **argv) {
             const bool readableDialog = dialog.palette().color(QPalette::Window) == QColor("#fafafd") &&
                                         dialog.palette().color(QPalette::WindowText) == QColor("#242337");
             const bool correct = readableDialog && models && activate && recommended && progress &&
+                                 activate->text() == (german ? "Aktivieren" : "Activate") &&
                                  models->isEnabled() == installed && activate->isEnabled() == installed &&
                                  (!models->currentData().toString().isEmpty()) == installed &&
                                  recommended->isHidden() == installed && progress->isHidden();

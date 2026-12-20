@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "app": {"autostart": false, "startHidden": false, "closeToTray": true},
+  "app": {"interfaceLanguage": "en", "autostart": false, "startHidden": false, "closeToTray": true},
   "trigger": {"kind": "unbound", "deviceId": null, "codes": [], "escapeCancel": true},
   "audio": {"deviceId": "default", "maxSeconds": 120},
   "speech": {"activeModelId": null, "languageMode": "selected", "languages": ["de", "en", "it"], "backend": "cpu", "keepLoaded": true},

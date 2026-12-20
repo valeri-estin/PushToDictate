@@ -1,5 +1,6 @@
 #include "settings.h"
 #include <QDir>
+#include <QObject>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -12,7 +13,8 @@ namespace ptd {
 QJsonObject Settings::defaults() {
     return {
         {"schemaVersion", 2},
-        {"app", QJsonObject{{"autostart", false}, {"startHidden", false}, {"closeToTray", true}}},
+        {"app", QJsonObject{{"interfaceLanguage", "en"}, {"autostart", false},
+                             {"startHidden", false}, {"closeToTray", true}}},
         {"trigger", QJsonObject{{"kind", "unbound"},
                                 {"deviceId", QJsonValue::Null},
                                 {"codes", QJsonArray{}},
@@ -48,7 +50,7 @@ Settings::Settings() : data_(defaults()) {
         return;
     if (!file.open(QIODevice::ReadOnly)) {
         readOnly_ = true;
-        error_ = QStringLiteral("Konfiguration nicht lesbar");
+        error_ = QObject::tr("Konfiguration nicht lesbar");
         return;
     }
     QJsonParseError parseError;
@@ -56,20 +58,20 @@ Settings::Settings() : data_(defaults()) {
     const auto version = loaded.value("schemaVersion").toInt();
     if (parseError.error != QJsonParseError::NoError || version < 1 || version > 2) {
         readOnly_ = true;
-        error_ = QStringLiteral("Konfiguration beschädigt oder unbekannte Version");
+        error_ = QObject::tr("Konfiguration beschädigt oder unbekannte Version");
         return;
     }
     if (version == 1) {
         if (!QFile::copy(path_, path_ + ".v1.backup") && !QFile::exists(path_ + ".v1.backup")) {
             readOnly_ = true;
-            error_ = QStringLiteral("Sicherung fehlgeschlagen");
+            error_ = QObject::tr("Sicherung fehlgeschlagen");
             return;
         }
         auto speech = loaded.value("speech").toObject();
         auto old = speech.take("language").toString();
         if (old.isEmpty()) {
             readOnly_ = true;
-            error_ = QStringLiteral("Ungültiger Sprachcode in alter Konfiguration");
+            error_ = QObject::tr("Ungültiger Sprachcode in alter Konfiguration");
             return;
         }
         speech["languageMode"] = old == "auto" ? "auto" : "selected";
@@ -107,7 +109,7 @@ Settings::Settings() : data_(defaults()) {
     if (!valid) {
         data_ = defaults();
         readOnly_ = true;
-        error_ = QStringLiteral("Ungültige Einstellungen. Bestehende Datei bleibt erhalten.");
+        error_ = QObject::tr("Ungültige Einstellungen. Bestehende Datei bleibt erhalten.");
         return;
     }
     if (version == 1)

@@ -1,6 +1,6 @@
 # Lokales Diktat unter KDE Plasma
 
-Spezifikation 1.1 · Zielsystem Debian 13, KDE Plasma, Wayland · Sprache der Oberfläche Deutsch
+Spezifikation 1.1 · Zielsystem Debian 13, KDE Plasma, Wayland · Oberfläche Englisch (Standard) oder Deutsch
 
 Halte eine Seitentaste gedrückt, sprich und lasse los. Die Anwendung schreibt den erkannten Text genau einmal in das weiterhin aktive Eingabefeld. Sie sendet keine Nachricht ab. Die Erkennung läuft lokal mit whisper.cpp.
 

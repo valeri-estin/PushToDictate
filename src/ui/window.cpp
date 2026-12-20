@@ -1045,6 +1045,19 @@ void Window::setupUi() {
             notify(tr("Zwischenablage nicht verfügbar."));
     });
     auto *general = card(layouts[7], tr("Desktop"));
+    auto *language = new QComboBox;
+    language->setObjectName("interfaceLanguage");
+    language->addItem("English", "en");
+    language->addItem("Deutsch", "de");
+    language->setCurrentIndex(settings_.group("app").value("interfaceLanguage") == "de" ? 1 : 0);
+    row(general, tr("Oberflächensprache"),
+        tr("Wird nach dem Beenden und erneuten Starten der App übernommen."))->addWidget(language);
+    connect(language, &QComboBox::currentIndexChanged, this, [this, language](int index) {
+        if (!setOption("app", "interfaceLanguage", language->itemData(index).toString())) {
+            QSignalBlocker blocker(language);
+            language->setCurrentIndex(settings_.group("app").value("interfaceLanguage") == "de" ? 1 : 0);
+        }
+    });
     auto *close = new QCheckBox(tr("Beim Schließen im Systembereich behalten"));
     close->setChecked(settings_.group("app").value("closeToTray").toBool());
     general->addWidget(close);
@@ -1092,7 +1105,7 @@ void Window::setupUi() {
     });
     auto *retention = new QComboBox;
     for (int n : {1, 7, 30})
-        retention->addItem(tr("%1 Tage").arg(n), n);
+        retention->addItem(n == 1 ? tr("1 Tag") : tr("%1 Tage").arg(n), n);
     retention->setCurrentIndex(
         retention->findData(settings_.group("history").value("retentionDays").toInt()));
     row(privacy, tr("Aufbewahrung"))->addWidget(retention);
@@ -1164,7 +1177,7 @@ void Window::overlayMessage(const QByteArray &message) {
         if (message == "hide\n")
             return;
         overlay_.setProgram(QCoreApplication::applicationFilePath());
-        overlay_.setArguments({"--overlay"});
+        overlay_.setArguments({"--overlay", QLocale().language() == QLocale::German ? "--de" : "--en"});
         overlay_.setStandardOutputFile(QProcess::nullDevice());
         overlay_.setStandardErrorFile(QProcess::nullDevice());
         overlay_.start();

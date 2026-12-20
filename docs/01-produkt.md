@@ -46,4 +46,4 @@ Zwei getrennte Listen. Fachbegriffe wie SecuryGo, YubiKey und whisper.cpp als be
 
 ## U6 · Sprachen
 
-„Diktat → Sprachen“ und „Modelle → Erkennung → Sprachen“ öffnen dieselbe Auswahl gemäß [Sprachkonzept](10-sprachen.md). Im Testfeld und Verlauf die Sprache des letzten Ergebnisses anzeigen. Die Sprache der Oberfläche bleibt unabhängig davon Deutsch.
+„Diktat → Sprachen“ und „Modelle → Erkennung → Sprachen“ öffnen dieselbe Auswahl gemäß [Sprachkonzept](10-sprachen.md). Im Testfeld und Verlauf die Sprache des letzten Ergebnisses anzeigen. Die Oberfläche startet unabhängig davon auf Englisch. Unter „General → Interface language“ kann Deutsch gewählt werden. Die Änderung gilt nach dem vollständigen Beenden und Neustarten.

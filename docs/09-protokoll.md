@@ -141,3 +141,19 @@ Nativer Build, Formatprüfung und sieben von sieben Tests bestanden. Der Headles
 ### KDE-Anwendungsstarter (19.12.2026)
 
 Ein verwalteter Desktop-Eintrag für den aktuellen Projekt-Build wurde über `just install-launcher` im XDG-Anwendungsverzeichnis des Benutzers installiert. Der KDE-Anwendungscache wurde aktualisiert und der Eintrag über `gio launch` gestartet; der Zielpfad ist ausführbar, eine laufende PushToDictate-Instanz wurde bestätigt. Der Starter verwendet einen absoluten Pfad und benötigt kein Terminal. Die neue Headless-Prüfung deckt Installation, erneute Installation, Entfernung und den Schutz eines fremden Eintrags ab. Alle acht automatisierten Tests bestehen. Anheften an die Taskleiste und Favoriten erfolgt über KDE.
+
+## 2026-12-20 · Interface language
+
+English is the default for new and existing profiles without a recognized
+`app.interfaceLanguage`. Only `de` selects German. The General selector saves
+through the existing atomic settings writer. Quit and reopen to apply the choice
+to the window, tray, Qt dialogs and overlay. The catalog is embedded. No
+user-controlled translation file is loaded. Speech settings are independent.
+
+The core tests, launcher and invalid-model checks passed. The isolated offscreen
+test verified English → German → English across launches, the Activate button
+and unchanged speech settings on each switch. All 284 catalog entries matched
+the source strings and placeholders. CMake was unavailable for `just check`.
+Changed translation units and resources were rebuilt with temporary Debian Qt
+headers and tools and linked with existing unchanged build objects. A clean
+build and live KDE tray and Wayland overlay checks remain unverified.
