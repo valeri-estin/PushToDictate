@@ -40,7 +40,11 @@ int main(int argc, char **argv) {
         const secretField=document.querySelector('#secret');
         setInterval(()=>{
           if(firstField.value==='Grüße' && other.value==='Keep me' && !secretField.value) {
-            if(document.title!=='PTD protected') secretField.focus();
+            if(document.title==='PTD ready') {
+              other.focus();
+              document.title='PTD populated';
+              setTimeout(()=>secretField.focus(),3000);
+            }
             if(document.activeElement===secretField) document.title='PTD protected';
           } else if(document.activeElement===firstField) document.title='PTD ready';
         },100);
@@ -92,7 +96,7 @@ app.on('window-all-closed', () => app.quit());
         return fail("focus event registration failed");
     QElapsedTimer timer;
     timer.start();
-    bool ready = false, sent = false;
+    bool ready = false, sent = false, populatedRejected = false;
     ptd::windows::WebField last;
     while (timer.elapsed() < 25000) {
         QThread::msleep(150);
@@ -118,7 +122,15 @@ app.on('window-all-closed', () => app.quit());
             if (output.commit(target, "Grüße") != ptd::CommitResult::Requested)
                 return fail("direct write rejected or not confirmed");
             sent = true;
+        } else if (sent && phase.startsWith("PTD populated")) {
+            const auto checked = ptd::windows::inspectWeb(backend.focused());
+            if (checked.kind() == ptd::FocusKind::Editable)
+                return fail("populated field accepted");
+            if (checked.writable && !checked.empty && output.acquire().ticket.isEmpty())
+                populatedRejected = true;
         } else if (sent && phase.startsWith("PTD protected")) {
+            if (!populatedRejected)
+                return fail("populated field rejection not verified");
             if (output.acquire().kind == ptd::FocusKind::Protected) {
                 std::puts("::notice::Browser fixture verified Unicode insertion and password rejection");
                 return 0;

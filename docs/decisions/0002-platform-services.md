@@ -81,6 +81,7 @@ A single host window may contain many virtual controls. Extend the existing
 direct adapter with the full UI Automation runtime ID and revalidate it
 alongside the native identity and focus generation. Only allow edit controls
 below a document in a recognized host. ValuePattern replaces an entire value,
-so require an empty TextPattern range. This deliberately excludes appending
+so require an empty value from that same pattern. TextPattern endpoints
+did not identify the empty Chromium fixture reliably. This deliberately excludes appending
 to populated fields. Native Edit and RichEdit keep their selection semantics.
 Do not introduce a browser extension, debugging port or global input fallback.

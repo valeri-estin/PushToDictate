@@ -113,7 +113,9 @@ The same explicit Windows direct-output grant covers eligible browser and
 Electron fields. Do not treat a host class as authorization. Check the
 document ancestry, foreground window and process, full runtime ID, focus,
 enabled state, writable pattern and explicit non-password status. The
-worker compares text-range endpoints without reading existing values.
+worker checks the current ValuePattern length only after explicit password
+and writability checks. UI Automation returns a temporary BSTR which is
+zeroed and freed immediately. Never convert, store or log its content.
 Revalidate on acquisition, commit and before releasing text to the worker.
 A timed-out probe gets no transcript. A SetValue request already in flight
 may finish after timeout. Never retry automatically.

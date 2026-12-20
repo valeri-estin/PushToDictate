@@ -82,18 +82,18 @@ bool belongsToDocument(IUIAutomation *client, IUIAutomationElement *element, HWN
     return false;
 }
 
-// ValuePattern replaces everything. Compare endpoints instead of reading any
-// current value, selection, placeholder or surrounding text into the app.
-bool emptyDocument(IUIAutomationElement *element) {
-    Com<IUIAutomationTextPattern> pattern;
-    Com<IUIAutomationTextRange> range;
-    int difference = 1;
-    return element->GetCurrentPatternAs(UIA_TextPatternId, __uuidof(IUIAutomationTextPattern),
-                                        pattern.out()) == S_OK &&
-           pattern.ptr && pattern->get_DocumentRange(&range.ptr) == S_OK && range.ptr &&
-           range->CompareEndpoints(TextPatternRangeEndpoint_Start, range.ptr, TextPatternRangeEndpoint_End,
-                                   &difference) == S_OK &&
-           difference == 0;
+// Chromium can expose a non-collapsed text range for an empty input.
+// Ask the same ValuePattern that handles the write. Never convert or retain
+// its BSTR, and never request a value without explicit password metadata.
+bool emptyValue(IUIAutomationValuePattern *pattern) {
+    BSTR current = nullptr;
+    auto clear = qScopeGuard([&] {
+        if (current) {
+            SecureZeroMemory(current, SysStringByteLen(current));
+            SysFreeString(current);
+        }
+    });
+    return pattern->get_CurrentValue(&current) == S_OK && SysStringLen(current) == 0;
 }
 
 std::optional<bool> isPassword(IUIAutomationElement *element) {
@@ -128,7 +128,10 @@ WebField inspectElement(IUIAutomation *client, IUIAutomationElement *element, co
     field.writable = element->GetCurrentPatternAs(UIA_ValuePatternId, __uuidof(IUIAutomationValuePattern),
                                                   value.out()) == S_OK &&
                      value.ptr && value->get_CurrentIsReadOnly(&flag) == S_OK && !flag;
-    field.empty = field.writable && emptyDocument(element);
+    if (field.writable) {
+        field.password = isPassword(element);
+        field.empty = field.password == false && emptyValue(value.ptr);
+    }
     return field;
 }
 

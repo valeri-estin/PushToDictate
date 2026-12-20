@@ -45,7 +45,8 @@ The same opt-in Windows direct output also covers eligible empty web inputs
 in Chromium, Electron and Firefox hosts. Start with a blank plain text input.
 Windows UI Automation must expose a focused writable edit inside a document,
 an explicit non-password state, stable runtime identity, a value pattern and
-a text range proving the field is empty. Accessibility support varies by app.
+a successful empty-value check. Windows returns a temporary value for the
+length check. The app clears the buffer without storing or logging the value. Accessibility support varies by app.
 No extension, remote debugging port or automatic clipboard access is required.
 
 Web output sets the entire value once. A second dictation into a nonempty

@@ -245,3 +245,11 @@ before merging into development.
   input and a password transition. Inspect the job annotations for verified
   versus skipped desktop checks. Forced accessibility in a disposable profile
   cannot establish ordinary app behavior or Firefox compatibility.
+
+### Chromium empty-field correction
+
+The first live Windows run passed all headless checks but both Chrome and
+Electron reported an inconclusive empty-range check on the blank input.
+Use the writable ValuePattern's length and require success. The fixture
+now also focuses a populated field and requires rejection before advancing
+to the password check. Only synthetic field state flags are logged.
