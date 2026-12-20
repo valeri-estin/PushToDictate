@@ -29,3 +29,7 @@ Die [Projekt-README](../README.md) beschreibt die vollständige Installation, de
 Alle in 01 genannten Funktionen gehören zum Zielumfang. „Optional“ bedeutet vom Nutzer abschaltbar. Der erste durchgängige Prototyp ist ein Zwischenziel. Technische Empfehlungen dürfen nach dokumentiertem Test geändert werden. Änderungen am Aufnahmeverhalten, Schutz vor falschem Einfügen oder lokalen Betrieb erfordern eine explizite Entscheidung.
 
 Die größte Unsicherheit ist die Kombination aus globaler Maustaste, Unterdrückung der Browsernavigation und sicherer Ausgabe unter Wayland. Zuerst mit festem Testtext prüfen. Ein Kopiermodus allein erfüllt das Hauptziel nicht.
+
+## License
+
+The project uses [GNU GPL version 3 only](../LICENSE) (`GPL-3.0-only`). Preserve the applicable third-party notices when distributing builds.

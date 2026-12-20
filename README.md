@@ -117,3 +117,7 @@ the LayerShellQt overlay. The app does not install software or grant permissions
 The native build also needs Qt Concurrent from Qt Base. Run `just diagnose`
 for tool and library discovery without a Debian package database. See the
 [Linux validation matrix](docs/03-linux.md#linux-desktop-coverage) for scope.
+
+## License
+
+PushToDictate is free software licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). It is distributed without warranty. Third-party libraries and model weights retain their respective licenses.
