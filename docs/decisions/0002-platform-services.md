@@ -74,3 +74,13 @@ outstanding targets, even on a return to the original field. Send one
 EM_REPLACESEL to the verified handle. Never send global keystrokes or copy
 automatically. Unsupported providers use preview. Revoke the adapter to
 disable monitoring and automatic output without changing other settings.
+
+## Windows browser and Electron output
+
+A single host window may contain many virtual controls. Extend the existing
+direct adapter with the full UI Automation runtime ID and revalidate it
+alongside the native identity and focus generation. Only allow edit controls
+below a document in a recognized host. ValuePattern replaces an entire value,
+so require an empty TextPattern range. This deliberately excludes appending
+to populated fields. Native Edit and RichEdit keep their selection semantics.
+Do not introduce a browser extension, debugging port or global input fallback.

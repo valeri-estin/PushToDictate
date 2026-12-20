@@ -317,7 +317,6 @@
   "Manuell kopierter Text kann im Windows-Zwischenablageverlauf bleiben.": "Manually copied text may remain in Windows clipboard history.",
   "Sitzung: %1\nQt: %2\nGlobale Taste: %3\nGlobale Bindung: %4\nAusgabe: %5\nBackend: CPU\nModell: %6": "Session: %1\nQt: %2\nGlobal shortcut: %3\nBinding: %4\nOutput: %5\nBackend: CPU\nModel: %6",
   "Autostart ist unter Windows noch nicht verfügbar.": "Autostart is not yet available on Windows.",
-  "Direkte Ausgabe nur in unterstützte Windows-Textfelder. Bei Fokuswechsel bleibt der Text in der Vorschau.": "Direct output works only in supported Windows text fields. A focus change keeps text in preview.",
   "Direkte Windows-Ausgabe freigeben": "Allow Windows direct output",
   "Windows-Fokusprüfung nicht verfügbar. Text bleibt in der Vorschau.": "Windows focus checks unavailable. Text stays in preview.",
   "Fokusüberwachung konnte nicht gestartet werden. Verwende die Vorschau.": "Focus monitoring could not start. Use preview.",
@@ -328,5 +327,6 @@
   "Kein unterstütztes Windows-Textfeld erkannt. Text bleibt in der Vorschau.": "No supported Windows text field detected. Text stays in preview.",
   "Fokus geändert oder Ausgabe unbestätigt. Prüfe das Feld vor einer Wiederholung.": "Focus changed or output unconfirmed. Check the field before retrying.",
   "Windows · direkte Ausgabe bereit": "Windows · direct output ready",
-  "Windows · direkte Ausgabe gesperrt": "Windows · direct output locked"
+  "Windows · direkte Ausgabe gesperrt": "Windows · direct output locked",
+  "Direkte Ausgabe in unterstützte Windows-Felder und leere Browser- oder Electron-Textfelder. Bei Fokuswechsel bleibt der Text in der Vorschau.": "Direct output supports native Windows fields and empty browser or Electron text boxes. A focus change keeps text in preview."
 }

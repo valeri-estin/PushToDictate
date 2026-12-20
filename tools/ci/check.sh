@@ -9,7 +9,7 @@ just core-test
 just check
 # A missing optional dependency must not silently reduce CI coverage.
 ctest --test-dir build -N -L headless >build/registered-tests.txt
-for test in windows_output core_test platform_contract native_test portal_lifecycle portal_gnome \
+for test in windows_output windows_web core_test platform_contract native_test portal_lifecycle portal_gnome \
     fcitx_direct_output invalid_model_probe upstream_model_fixture native_ui_smoke desktop_launcher; do
   grep -Eq ": ${test}$" build/registered-tests.txt || { echo "Missing test: $test" >&2; exit 1; }
 done

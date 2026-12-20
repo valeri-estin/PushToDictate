@@ -1,4 +1,5 @@
 #include "edit.h"
+#include "web.h"
 #include <chrono>
 #include <future>
 #include <uiautomationclient.h>
@@ -11,6 +12,18 @@ thread_local std::atomic_uint64_t *epoch = nullptr;
 void CALLBACK changed(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
     if (epoch)
         ++*epoch;
+}
+
+QString className(std::uint64_t id) {
+    wchar_t name[128]{};
+    if (!GetClassNameW(reinterpret_cast<HWND>(id), name, 128))
+        return {};
+    return QString::fromWCharArray(name);
+}
+
+bool browser(const EditTarget &host) {
+    return host.kind == FocusKind::Unknown && host.window && host.control &&
+           webHost(className(host.window), className(host.control));
 }
 
 FocusKind automationKind(HWND control) {
@@ -183,6 +196,16 @@ EditTarget NativeEdit::inspect() const {
     if (!watching_)
         return {};
     auto target = focused();
+    if (browser(target)) {
+        const auto field = inspectWeb(target);
+        if (field.kind() == FocusKind::Protected)
+            return {FocusKind::Protected};
+        if (field.kind() != FocusKind::Editable || focused() != target || !watching_)
+            return {};
+        target.runtimeId = field.runtimeId;
+        target.kind = FocusKind::Editable;
+        return target;
+    }
     if (target.kind != FocusKind::Editable)
         return target;
     auto kind = boundedProbe(reinterpret_cast<HWND>(target.control));
@@ -196,6 +219,14 @@ EditTarget NativeEdit::inspect() const {
 bool NativeEdit::replace(const EditTarget &target, const QString &text) {
     if (!watching_ || target.kind != FocusKind::Editable)
         return false;
+    if (!target.runtimeId.isEmpty()) {
+        auto host = target;
+        host.runtimeId.clear();
+        host.kind = FocusKind::Unknown;
+        return writeWeb(target, text, [&] {
+            return browser(host) && focused() == host && watching_ && generation_.load() == target.generation;
+        });
+    }
     // Address only the captured control. Never send input to the active desktop.
     return insertNative(reinterpret_cast<HWND>(target.control), text, [&] {
         return focused() == target && watching_ && generation_.load() == target.generation;

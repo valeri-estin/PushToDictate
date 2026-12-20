@@ -6,6 +6,8 @@ namespace ptd::windows {
 struct EditTarget {
     FocusKind kind = FocusKind::Unknown;
     std::uint64_t window = 0, control = 0, process = 0, thread = 0, generation = 0;
+    // Virtual fields share one native handle. Bind the entire UIA runtime ID.
+    QList<int> runtimeId;
     bool operator==(const EditTarget &) const = default;
 };
 

@@ -58,3 +58,7 @@ platform-test:
     cmake -S . -B build-platform -G Ninja -DPTD_PLATFORM_TEST_ONLY=ON -DBUILD_TESTING=ON
     cmake --build build-platform --parallel 2 --target platform_test
     ctest --test-dir build-platform --output-on-failure -L platform --no-tests=error
+
+# Exercise direct web output in a disposable Windows Chromium session.
+windows-browser-test $browser: build
+    ./build/windows_browser_test.exe "$browser"

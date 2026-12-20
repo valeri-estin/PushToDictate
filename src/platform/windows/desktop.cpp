@@ -143,8 +143,9 @@ class Desktop final : public IPlatformServices,
                 : QObject::tr("Sitzungsüberwachung nicht verfügbar. Verwende die Diktattaste im Fenster.");
         labels_.boundAction = QObject::tr("Globale Taste entfernen");
         labels_.overlayHint = QObject::tr("Das Aufnahme-Overlay ist unter Windows noch nicht verfügbar.");
-        labels_.outputHint = QObject::tr("Direkte Ausgabe nur in unterstützte Windows-Textfelder. Bei "
-                                         "Fokuswechsel bleibt der Text in der Vorschau.");
+        labels_.outputHint =
+            QObject::tr("Direkte Ausgabe in unterstützte Windows-Felder und leere Browser- oder "
+                        "Electron-Textfelder. Bei Fokuswechsel bleibt der Text in der Vorschau.");
         labels_.grantDirect = QObject::tr("Direkte Windows-Ausgabe freigeben");
         labels_.directUnavailable =
             QObject::tr("Windows-Fokusprüfung nicht verfügbar. Text bleibt in der Vorschau.");

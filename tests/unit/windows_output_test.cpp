@@ -52,6 +52,13 @@ int main() {
         --(backend.field.*part);
         CHECK(output.commit(ticket, text) == CommitResult::Rejected);
     }
+    backend.field.runtimeId = {42, 3, 5};
+    auto web = output.acquire();
+    backend.field.runtimeId.last() = 6;
+    CHECK(output.commit(web, text) == CommitResult::Rejected);
+    web = output.acquire();
+    backend.field.runtimeId.clear();
+    CHECK(output.commit(web, text) == CommitResult::Rejected);
     auto stale = output.acquire();
     auto current = output.acquire();
     CHECK(output.commit(stale, text) == CommitResult::Rejected);

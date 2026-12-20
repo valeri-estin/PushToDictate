@@ -24,7 +24,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
+      - id: msys
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
         with:
           msystem: UCRT64
           update: true
@@ -50,6 +51,35 @@ jobs:
           fi
           test -s build/pushtodictate.exe
           ctest --test-dir build -N -L headless >build/registered-tests.txt
-          for name in core_test native_test platform_contract windows_hold windows_output windows_preview windows_probe upstream_model_fixture; do
+          for name in core_test native_test platform_contract windows_hold windows_output windows_web windows_preview windows_probe upstream_model_fixture; do
             grep -Eq ": ${name}[[:space:]]*$" build/registered-tests.txt
           done
+      - name: Check isolated Chrome and Electron fields on the Windows desktop
+        shell: pwsh
+        env:
+          MSYS_ROOT: ${{ steps.msys.outputs.msys2-location }}
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'electron.zip'
+          $runtime = Join-Path $env:RUNNER_TEMP 'electron'
+          Invoke-WebRequest 'https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3') {
+            throw 'Unexpected Electron archive digest'
+          }
+          Expand-Archive $archive -DestinationPath $runtime
+          $env:PATH = "$env:MSYS_ROOT\ucrt64\bin;$env:PATH"
+          $chrome = Join-Path $env:ProgramFiles 'Google/Chrome/Application/chrome.exe'
+          $failed = $false
+          foreach ($exe in @($chrome, "$runtime\electron.exe")) {
+            $name = Split-Path $exe -Leaf
+            & .\build\windows_browser_test.exe $exe
+            if ($LASTEXITCODE -eq 77) {
+              Write-Output "::warning::$name did not obtain desktop focus. Live test skipped."
+            } elseif ($LASTEXITCODE -ne 0) {
+              Write-Output "::error::$name failed the isolated field check."
+              $failed = $true
+            } else {
+              Write-Output "::notice::$name verified Unicode output and password protection."
+            }
+          }
+          if ($failed) { exit 1 }
+          exit 0

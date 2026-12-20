@@ -28,22 +28,34 @@ uses DLLs from MSYS2 UCRT64. A standalone installer is still pending.
 ## Optional automatic output
 
 1. Under **Text output**, select **Allow Windows direct output**.
-2. Select **Prepare paste test** and focus an empty, disposable native
-   Windows text field within 30 seconds. Hold Ctrl+Alt+F9 briefly and
+2. Select **Prepare paste test** and focus an empty, disposable supported
+   text field within 30 seconds. Hold Ctrl+Alt+F9 briefly and
    release F9. The test uses fixed Unicode text without a microphone.
 3. Check that the text appeared exactly once without Enter. Only then
    select **Test passed · Enable automatic paste**. The app restores this
    choice on restart. Use **Revoke permission** to return to preview.
 4. Keep the same field focused throughout recording and transcription.
-   Insertion replaces the current selection or inserts at the caret.
+   Native Edit and RichEdit insertion replaces the selection or inserts at the caret.
    Check the destination manually after an ambiguous timeout. Never retry
    automatically. After a session lock, reauthorize the output if needed.
 
-Only eligible Unicode Edit and RichEdit fields with matching Windows UI
-Automation metadata qualify. Password fields are blocked. Unsupported or
-uncertain targets, including most browser and Electron controls, remain in
-preview. No simulated Ctrl+V or automatic clipboard copy occurs. Do not rely
-on field detection to protect secrets in unrecognized custom controls.
+### Browser and Electron fields
+
+The same opt-in Windows direct output also covers eligible empty web inputs
+in Chromium, Electron and Firefox hosts. Start with a blank plain text input.
+Windows UI Automation must expose a focused writable edit inside a document,
+an explicit non-password state, stable runtime identity, a value pattern and
+a text range proving the field is empty. Accessibility support varies by app.
+No extension, remote debugging port or automatic clipboard access is required.
+
+Web output sets the entire value once. A second dictation into a nonempty
+field stays in preview. Address bars, rich editors, custom widgets such as
+the VS Code editor and apps lacking required metadata are not supported
+targets. Password fields are blocked when identified. Unrecognized or
+uncertain fields use preview. Treat web sites as recipients of anything
+inserted, including synthetic tests. Never test a login form with real data.
+Use **Revoke permission** to stop automatic output on both routes.
+
 Overlay and login startup remain unavailable.
 
 ## Verification and rollback
@@ -61,3 +73,21 @@ non-ASCII characters. Record device results before claiming support.
 To roll back, remove the shortcut and exit the process. No service, registry
 startup entry or driver is installed. Preserve user settings and models.
 Use a fresh build directory when changing platforms.
+
+
+## Isolated web fixture
+
+On Windows run `just windows-browser-test 'C:/Program Files/Google/Chrome/Application/chrome.exe'`
+or supply the absolute path to a trusted Electron executable named
+`electron.exe`. The test opens a temporary profile with accessibility
+enabled and a local page. Allow the window to gain focus. It checks Unicode
+delivery, preservation of a neighboring field and password rejection.
+Exit 77 means the foreground fixture was unavailable and supplies no live
+evidence. CI reports this explicitly. The Electron runtime is downloaded
+only on the Windows runner and checked against a pinned digest.
+
+Separately verify two empty inputs sharing one browser window, an A-B-A
+focus change, navigation, a populated field, a read-only input and a field
+changed to password during dictation. Confirm that no automatic retry,
+submission, clipboard change or overwrite occurs. Verify each target app
+in its normal configuration without forced accessibility before release.

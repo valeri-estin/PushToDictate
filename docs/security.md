@@ -85,7 +85,7 @@ repositories change over time, so inspect package updates when a job regresses.
 The native adapter has no keyboard hook, input injection, elevated service
 or automatic clipboard write. Opt-in WinEvent hooks count focus and foreground changes without
 reading content. A one-use ticket binds the original foreground window,
-control, process, thread and focus generation. Only explicitly unmasked,
+control, process, thread and focus generation. For native insertion, only explicitly unmasked,
 enabled native Unicode edit controls with a matching focused UI Automation
 element and explicit negative IsPassword qualify. Timeouts, unsupported
 metadata, disabled controls and stale tickets cannot trigger a fallback.
@@ -106,3 +106,21 @@ The public-only Windows job uses the standard windows-2025 runner, a
 35-minute limit, read-only checkout without persisted credentials and
 commit-pinned actions. MSYS2 package caching is disabled. Rolling packages
 are a remaining supply-chain dependency. No artifacts or secrets are used.
+
+## Windows web fields
+
+The same explicit Windows direct-output grant covers eligible browser and
+Electron fields. Do not treat a host class as authorization. Check the
+document ancestry, foreground window and process, full runtime ID, focus,
+enabled state, writable pattern and explicit non-password status. The
+worker compares text-range endpoints without reading existing values.
+Revalidate on acquisition, commit and before releasing text to the worker.
+A timed-out probe gets no transcript. A SetValue request already in flight
+may finish after timeout. Never retry automatically.
+
+There is no atomic compare-and-set for a UI Automation value. A hostile
+provider or a page changing a field during the final call remains a risk.
+Once inserted, text is visible to the destination site. Never use global
+input or the clipboard as a fallback. The CI fixture uses a temporary
+profile, sandboxed local content and synthetic text. Its Electron runtime
+is SHA-256 pinned and confined to the ephemeral Windows runner.

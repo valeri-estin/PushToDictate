@@ -234,3 +234,14 @@ before merging into development.
   No external user window receives test input. See the commit checks for results.
 - Real cross-process focus events, UI Automation providers, selection handling
   and live password-field behavior still require the Windows device matrix.
+
+## Windows web field output
+
+- The new field-policy test initially lacked the web adapter. All 13 Debian
+  headless tests now pass, including the web policy and virtual identity
+  changes on a shared handle. Core, isolated platform, formatting and workflow
+  checks passed.
+- Windows CI adds an isolated Chrome and Electron fixture with fixed Unicode
+  input and a password transition. Inspect the job annotations for verified
+  versus skipped desktop checks. Forced accessibility in a disposable profile
+  cannot establish ordinary app behavior or Firefox compatibility.
