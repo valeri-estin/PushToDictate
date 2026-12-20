@@ -47,3 +47,23 @@ Mit identischer eigener Sprachprobe pro Modell einen Kaltstart und zehn warme Du
 | T31 | A+G | .en nur mit festem en akzeptieren. Mehrfachauswahl und auto erhalten bei Konflikt den alten Zustand. |
 | T32 | A+G | Stille, „OK“, Fremdsprache und Erkennungsfehler testen. Keine erzwungene automatische Ausgabe bei Unsicherheit. |
 | T33 | A | Alle-Modus ein und aus, Auswahl erhalten. Sprachwechsel während Auftrag blockieren. Einzelcode überspringt Spracherkennung. |
+
+## Desktop adapter regression checks
+
+Run `just core-test`, `just platform-test`, `just check` and `just lint`.
+Verify that the native run includes both portal and Fcitx5 tests when the
+optional development packages and daemon are present. Check the results in
+[the validation log](09-protokoll.md). The common test uses synthetic strings,
+temporary settings and an offscreen window. No actual shortcut or microphone
+is needed.
+
+For a real KDE comparison, quit the previous instance from the tray first.
+Start the freshly built application. Confirm saved language, device, model,
+shortcut and output route. Test the shortcut without audio, then record a
+short, non-sensitive phrase. Check the overlay, tray, pause and resume. Test
+the selected output route first in a blank local document. Verify one insertion
+and no Enter. Switch fields during a second recording and verify no insertion.
+Use a disposable protected field and lock the session during a separate test.
+Test Kate with the portal and Brave and Codex with Fcitx5 only after explicit
+approval for each adapter change. Restore the original selection and confirm
+the test again. Check startup and tray recovery on the next login.

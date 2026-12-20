@@ -1,22 +1,24 @@
 #pragma once
+#include "platform/interfaces/desktop.h"
 #include <QDBusMessage>
 #include <QObject>
 #include <QVariantMap>
 namespace ptd {
 // Invoked after an explicit output test or verified focus and user-authorized output mode.
-class OutputPortal : public QObject {
+class OutputPortal final : public IPasteOutput {
     Q_OBJECT
   public:
     explicit OutputPortal(QObject *parent = nullptr);
     ~OutputPortal() override;
-    bool authorized() const {
+    QString id() const override {
+        return "portal";
+    }
+    bool authorized() const override {
         return authorized_;
     }
-    void authorize();
-    void close();
-    bool requestPaste();
-  signals:
-    void status(QString text);
+    void authorize() override;
+    void close() override;
+    bool requestPaste() override;
   private slots:
     void response(uint code, const QVariantMap &results, const QDBusMessage &message);
     void sessionClosed(const QDBusMessage &message);

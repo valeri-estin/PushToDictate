@@ -1,0 +1,49 @@
+# Desktop services behind a build-time factory
+
+## Decision
+
+Keep a single Qt Widgets UI and local whisper.cpp engine. The executable links
+one native factory. Create its services after installing translations, pass
+them to the window by reference and destroy them after the window on the GUI
+thread. The overlay helper starts before the main QApplication so LayerShellQt
+can select its own shell. Linux-specific messages use the same embedded catalog.
+
+The native Linux target owns D-Bus, the KDE registration workaround, AT-SPI,
+Klipper, Fcitx5, XDG autostart and LayerShellQt. The Fcitx5 daemon module remains
+a separate optional build with a Qt-free wire result enum. No migration or
+add-on reinstall is required for this refactor. The desktop ID, portal tokens,
+model storage and version 2 settings stay unchanged.
+
+## Adding an adapter
+
+1. Implement the desktop contracts under a new platform directory. Keep native
+   headers and dependencies private to that target. Supply the factory and
+   overlay entry point only when building that native application.
+2. Return stable service objects, translated labels and nonempty distinct
+   paste and direct adapter IDs. Expose unsupported features as unavailable
+   and fail closed. Use the support-only query during UI construction and the
+   live query for diagnostics. Never prompt for permissions during a probe.
+3. Emit paired press and release events, suppress repeats, and report a lost
+   binding separately. Forward session locks even without a shortcut assignment.
+   A lock invalidates outstanding work and clears preview.
+4. Keep paste authorization asynchronous and direct authorization explicit.
+   A paste requires an editable focus snapshot and unchanged generation before
+   and after copying. Direct output uses an opaque, revocable single-use target.
+   Report requested, rejected or protected. Never retry through another route.
+5. Implement managed autostart and a focus-free overlay. Preserve foreign
+   entries and keep tray controls reachable if the overlay fails.
+6. Run the common tests, then add native integration tests and record real
+   desktop results before claiming support. The test fake is never linked
+   into the shipping executable.
+
+## Build and rollback
+
+`ptd_ui` links shared services through `ptd_common` and `ptd_interfaces`.
+`PTD_PLATFORM_TEST_ONLY=ON` stops configuration before Linux discovery.
+Distribution builds of Qt may themselves use D-Bus internally. This test
+checks the application's direct dependencies and does not certify another OS.
+The existing core-only option still bypasses Qt entirely.
+
+Roll back by rebuilding the previous revision and restarting the app.
+No data conversion is necessary. A foreign adapter ID requires selecting an
+available output route and confirming its Unicode test before automatic use.

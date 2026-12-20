@@ -1,4 +1,4 @@
-#include "ui/overlay.h"
+#include "platform/common/factory.h"
 #include "ui/translations.h"
 #include "ui/window.h"
 #include <QApplication>
@@ -21,7 +21,7 @@
 #include <QTimer>
 int main(int argc, char **argv) {
     if (argc >= 2 && QByteArray(argv[1]) == "--overlay")
-        return ptd::runOverlay(argc, argv);
+        return ptd::PlatformFactory::runOverlay(argc, argv);
     if (argc == 3 && QByteArray(argv[1]) == "--probe-model") {
         QCoreApplication app(argc, argv);
         ptd::Engine engine;
@@ -33,12 +33,13 @@ int main(int argc, char **argv) {
     app.setDesktopFileName("dev.estin.PushToDictate");
     app.setQuitOnLastWindowClosed(false);
     if (app.arguments().contains("--probe-environment")) {
-        ptd::Portal portal;
+        auto platform = ptd::PlatformFactory::create();
+        const auto capabilities = platform->capabilities(ptd::Probe::Live);
         QTextStream out(stdout);
         out << "Qt platform: " << QGuiApplication::platformName()
             << "\nAudio input count: " << QMediaDevices::audioInputs().size()
             << "\nTray available: " << QSystemTrayIcon::isSystemTrayAvailable()
-            << "\nGlobalShortcuts available: " << portal.available() << "\n";
+            << "\nGlobalShortcuts available: " << capabilities.shortcuts.available << "\n";
         return 0;
     }
     const auto directory = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
@@ -72,7 +73,8 @@ int main(int argc, char **argv) {
     }
     const bool useGerman = ptd::Settings().group("app").value("interfaceLanguage") == "de";
     ptd::Translations translations(useGerman);
-    ptd::Window window(headless);
+    auto platform = ptd::PlatformFactory::create();
+    ptd::Window window(*platform, headless);
     QObject::connect(&server, &QLocalServer::newConnection, &window, [&] {
         while (auto *peer = server.nextPendingConnection()) {
             peer->disconnectFromServer();
@@ -121,24 +123,19 @@ int main(int argc, char **argv) {
             }
             auto *autostartToggle = window.findChild<QCheckBox *>("autostart");
             auto *hiddenToggle = window.findChild<QCheckBox *>("startHidden");
-            const auto entryPath = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
-                                   "/autostart/dev.estin.PushToDictate.desktop";
             if (!autostartToggle || !hiddenToggle) {
                 app.exit(1);
                 return;
             }
             autostartToggle->setChecked(true);
             hiddenToggle->setChecked(true);
-            QFile entry(entryPath);
-            const bool managedEntry = entry.open(QIODevice::ReadOnly) &&
-                                      entry.readAll().contains("\" --autostart\n") &&
-                                      autostartToggle->isChecked() && hiddenToggle->isChecked();
-            entry.close();
+            const bool managedEntry =
+                platform->autostart().enabled() && autostartToggle->isChecked() && hiddenToggle->isChecked();
             // The offscreen test has no accessible tray; setup must remain visible.
             const bool safeFallback = !window.startHiddenAtLogin() && window.isVisible();
             hiddenToggle->setChecked(false);
             autostartToggle->setChecked(false);
-            const bool removed = !QFile::exists(entryPath);
+            const bool removed = !platform->autostart().enabled();
             if (!managedEntry || !safeFallback || !removed) {
                 qWarning("Unexpected autostart entry or hidden-start behavior");
                 app.exit(1);

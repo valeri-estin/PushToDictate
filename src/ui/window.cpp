@@ -3,11 +3,8 @@
 #include <QApplication>
 #include <QAudioDevice>
 #include <QCheckBox>
-#include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
-#include <QDBusConnection>
-#include <QDBusMessage>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -35,7 +32,6 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
-#include <QSaveFile>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -130,42 +126,6 @@ QString localeName(const QString &code) {
     auto result = locale.nativeLanguageName();
     return result.isEmpty() ? code : result + " · " + code.toUpper();
 }
-bool updateAutostart(bool enabled, QString &error) {
-    const auto directory =
-        QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/autostart";
-    const auto path = directory + "/dev.estin.PushToDictate.desktop";
-    if (QFile::exists(path)) {
-        QFile existing(path);
-        if (!existing.open(QIODevice::ReadOnly) ||
-            !existing.readAll().contains("X-PushToDictate-Managed=true")) {
-            error = QObject::tr("Vorhandener fremder Autostart-Eintrag bleibt erhalten.");
-            return false;
-        }
-    }
-    if (!enabled)
-        return !QFile::exists(path) || QFile::remove(path);
-    if (!QDir().mkpath(directory)) {
-        error = QObject::tr("Autostart-Verzeichnis nicht beschreibbar.");
-        return false;
-    }
-    auto executable = QCoreApplication::applicationFilePath();
-    executable.replace("\\", "\\\\")
-        .replace("\"", "\\\"")
-        .replace("$", "\\$")
-        .replace("`", "\\`")
-        .replace("%", "%%");
-    if (executable.contains('\n') || executable.contains('\r'))
-        return false;
-    const QByteArray entry = "[Desktop Entry]\nType=Application\nName=PushToDictate\nExec=\"" +
-                             executable.toUtf8() +
-                             "\" --autostart\nTerminal=false\nX-PushToDictate-Managed=true\n";
-    QSaveFile file(path);
-    if (!file.open(QIODevice::WriteOnly) || file.write(entry) != entry.size() || !file.commit()) {
-        error = file.errorString();
-        return false;
-    }
-    return true;
-}
 QString displayLanguage(const QJsonObject &config) {
     if (config.value("languageMode").toString() == "auto")
         return QObject::tr("Alle · Auto");
@@ -178,8 +138,11 @@ QString displayLanguage(const QJsonObject &config) {
     return result;
 }
 } // namespace
-Window::Window(bool headless, QWidget *parent)
-    : QMainWindow(parent), capture_(this), portal_(this), tray_(this), headless_(headless) {
+Window::Window(IPlatformServices &platform, bool headless, QWidget *parent)
+    : QMainWindow(parent), capture_(this), platform_(platform),
+      support_(platform.capabilities(Probe::SupportOnly)), trigger_(platform.trigger()),
+      focus_(platform.focus()), output_(platform.pasteOutput()), direct_(platform.directOutput()),
+      overlay_(platform.overlay()), tray_(this), headless_(headless) {
     setWindowTitle("PushToDictate");
     resize(1100, 820);
     setMinimumSize(720, 550);
@@ -191,10 +154,6 @@ Window::Window(bool headless, QWidget *parent)
     setupUi();
     if (!headless_)
         setupTray();
-    connect(&overlay_, &QProcess::errorOccurred, this,
-            [this](QProcess::ProcessError) { overlayFailed_ = true; });
-    connect(&overlay_, &QProcess::finished, this,
-            [this](int, QProcess::ExitStatus) { overlayFailed_ = true; });
     connect(&capture_, &Capture::peak, this, [this](float value) {
         recentPeak_ = value;
         wave_->level(value);
@@ -216,11 +175,13 @@ Window::Window(bool headless, QWidget *parent)
             cancel();
         notify(tr("Audioeingang unterbrochen oder Pufferlimit erreicht."));
     });
-    connect(&portal_, &Portal::pressed, this, [this] {
+    connect(&trigger_, &ITrigger::pressed, this, [this] {
         if (outputTestActive_) {
+            if (outputTestPressed_)
+                return;
             outputTestPressed_ = true;
-            if (testUsesFcitx_)
-                outputTestDirectTarget_ = fcitx_.acquire();
+            if (testUsesDirect_)
+                outputTestDirectTarget_ = direct_.acquire();
             else
                 outputTestTarget_ = focus_.snapshot();
             notify(tr("Einfügetest: Taste loslassen."));
@@ -233,22 +194,21 @@ Window::Window(bool headless, QWidget *parent)
         }
         begin(false);
     });
-    connect(&portal_, &Portal::released, this, [this] {
+    connect(&trigger_, &ITrigger::released, this, [this] {
         if (outputTestPressed_ || outputTestActive_) {
             const bool execute = outputTestActive_ && outputTestPressed_;
             outputTestPressed_ = outputTestActive_ = false;
             outputTestDeadline_.stop();
             if (execute) {
                 const auto text = tr("Diktattest – Grüße aus Köln");
-                bool discard = false;
-                const auto error = testUsesFcitx_ ? attemptDirect(text, outputTestDirectTarget_, discard)
-                                                  : attemptPaste(text, outputTestTarget_);
-                outputTestRequested_ = error.isEmpty();
+                const auto delivery = testUsesDirect_ ? attemptDirect(text, outputTestDirectTarget_)
+                                                      : attemptPaste(text, outputTestTarget_);
+                outputTestRequested_ = delivery.result == CommitResult::Requested;
                 notify(outputTestRequested_ ? tr("Einfügetest angefordert. Prüfe den Editor und bestätige "
                                                  "anschließend in Textausgabe.")
-                                            : error);
+                                            : delivery.message);
             }
-            fcitx_.cancel(outputTestDirectTarget_);
+            direct_.cancel(outputTestDirectTarget_);
             outputTestDirectTarget_ = {};
             refresh();
             return;
@@ -266,9 +226,9 @@ Window::Window(bool headless, QWidget *parent)
         if (!internal_)
             release();
     });
-    connect(&portal_, &Portal::confirmReleased, this, &Window::confirmOutput);
-    connect(&output_, &OutputPortal::status, this, [this](const QString &message) {
-        if (!usesFcitx() && !output_.authorized())
+    connect(&trigger_, &ITrigger::confirmReleased, this, &Window::confirmOutput);
+    connect(&output_, &ITextOutput::status, this, [this](const QString &message) {
+        if (!usesDirect() && !output_.authorized())
             outputTestRequested_ = false;
         notify(message);
         refreshOutput();
@@ -276,22 +236,24 @@ Window::Window(bool headless, QWidget *parent)
     outputTestDeadline_.setSingleShot(true);
     connect(&outputTestDeadline_, &QTimer::timeout, this, [this] {
         outputTestActive_ = false;
-        fcitx_.cancel(outputTestDirectTarget_);
+        direct_.cancel(outputTestDirectTarget_);
         notify(tr("Einfügetest abgelaufen. Bitte erneut vorbereiten."));
         refreshOutput();
     });
-    connect(&portal_, &Portal::connectionChanged, this, &Window::refreshTrigger);
-    connect(&portal_, &Portal::assignmentsChanged, this, [this](const QString &dictation, const QString &) {
-        auto trigger = settings_.group("trigger");
-        const auto kind = dictation.isEmpty() ? QString("unbound") : QString("keyboard");
-        if (trigger.value("shortcut").toString() != dictation || trigger.value("kind").toString() != kind) {
-            trigger["shortcut"] = dictation;
-            trigger["kind"] = kind;
-            if (!settings_.replace("trigger", trigger))
-                notify(settings_.error());
-        }
-        refreshTrigger();
-    });
+    connect(&trigger_, &ITrigger::connectionChanged, this, &Window::refreshTrigger);
+    connect(&trigger_, &ITrigger::assignmentsChanged, this,
+            [this](const QString &dictation, const QString &) {
+                auto trigger = settings_.group("trigger");
+                const auto kind = dictation.isEmpty() ? QString("unbound") : QString("keyboard");
+                if (trigger.value("shortcut").toString() != dictation ||
+                    trigger.value("kind").toString() != kind) {
+                    trigger["shortcut"] = dictation;
+                    trigger["kind"] = kind;
+                    if (!settings_.replace("trigger", trigger))
+                        notify(settings_.error());
+                }
+                refreshTrigger();
+            });
     shortcutTestDeadline_.setSingleShot(true);
     connect(&shortcutTestDeadline_, &QTimer::timeout, this, [this] {
         shortcutTestActive_ = false;
@@ -300,16 +262,16 @@ Window::Window(bool headless, QWidget *parent)
         if (shortcutTestPressed_) {
             // A missing physical release must not leave the diagnostic or next recording armed.
             shortcutTestPressed_ = false;
-            portal_.close();
+            trigger_.close();
             notify(tr("Freigabe der Taste fehlt. Bitte Taste loslassen und erneut verbinden."));
         }
         refreshTrigger();
     });
-    connect(&portal_, &Portal::status, this, [this](const QString &text) {
+    connect(&trigger_, &ITrigger::status, this, [this](const QString &text) {
         notify(text);
         refresh();
     });
-    connect(&portal_, &Portal::lost, this, [this] {
+    connect(&trigger_, &ITrigger::lost, this, [this] {
         cancel();
         shortcutTestActive_ = shortcutTestPressed_ = false;
         shortcutTestDeadline_.stop();
@@ -319,9 +281,9 @@ Window::Window(bool headless, QWidget *parent)
         controller_.configure(ready_);
         refresh();
     });
-    connect(&portal_, &Portal::locked, this, [this] {
+    connect(&platform_.session(), &ISessionMonitor::locked, this, [this] {
         output_.close();
-        fcitx_.close();
+        direct_.close();
         focus_.invalidate();
         cancel();
         shortcutTestActive_ = shortcutTestPressed_ = false;
@@ -340,8 +302,7 @@ Window::Window(bool headless, QWidget *parent)
         clock_->setText(
             QString("%1:%2").arg(seconds / 60, 2, 10, QChar('0')).arg(seconds % 60, 2, 10, QChar('0')));
         if (settings_.group("feedback").value("overlay").toBool())
-            overlayMessage("record " + QByteArray::number(recentPeak_) + " " + clock_->text().toLatin1() +
-                           "\n");
+            overlay_.record(recentPeak_, clock_->text());
     });
     deadline_.setSingleShot(true);
     connect(&deadline_, &QTimer::timeout, this, [this] { release(true); });
@@ -372,13 +333,13 @@ Window::Window(bool headless, QWidget *parent)
     if (!id.isEmpty())
         activateModel(id);
     if (!headless_ && settings_.group("trigger").value("kind").toString() == "keyboard")
-        portal_.restore();
+        trigger_.restore();
     if (!headless_) {
         const auto mode = settings_.group("output").value("mode").toString();
         if (mode == "automatic") {
-            if (usesFcitx()) {
-                restoreFcitxAtStartup(15);
-            } else if (focus_.start())
+            if (usesDirect()) {
+                restoreDirectAtStartup(15);
+            } else if (usesPaste() && focus_.start())
                 output_.authorize();
         } else if (mode == "clipboard")
             focus_.start();
@@ -391,29 +352,25 @@ bool Window::startHiddenAtLogin() const {
            QFileInfo::exists(Settings::modelDirectory() + "/" + model) &&
            settings_.group("trigger").value("kind").toString() == "keyboard";
 }
-void Window::restoreFcitxAtStartup(int retries) {
-    if (headless_ || !usesFcitx() || controller_.state() == State::Paused ||
-        settings_.group("output").value("mode").toString() != "automatic" || fcitx_.authorized())
+void Window::restoreDirectAtStartup(int retries) {
+    if (headless_ || !usesDirect() || controller_.state() == State::Paused ||
+        settings_.group("output").value("mode").toString() != "automatic" || direct_.authorized())
         return;
-    if (fcitx_.authorize()) {
+    if (direct_.authorize()) {
         refresh();
         return;
     }
     if (retries > 0) {
-        QTimer::singleShot(1000, this, [this, retries] { restoreFcitxAtStartup(retries - 1); });
+        QTimer::singleShot(1000, this, [this, retries] { restoreDirectAtStartup(retries - 1); });
         return;
     }
-    notify(tr("Fcitx5-Adapter nicht erreichbar. Text bleibt in Vorschau."));
+    notify(platform_.labels().directUnavailable);
     refresh();
 }
 Window::~Window() {
     cancel();
-    overlay_.closeWriteChannel();
-    if (!overlay_.waitForFinished(1000) && overlay_.state() != QProcess::NotRunning) {
-        overlay_.kill();
-        overlay_.waitForFinished(1000);
-    }
-    portal_.close();
+    overlay_.shutdown();
+    trigger_.close();
     worker_.quit();
     worker_.wait();
     if (history_.isOpen())
@@ -582,7 +539,7 @@ void Window::setupUi() {
     testCard->addLayout(testActions);
     connect(clear, &QPushButton::clicked, test_, &QTextEdit::clear);
     connect(copy, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText(test_->toPlainText());
+        platform_.clipboard().copy(test_->toPlainText());
         notify(tr("Text kopiert."));
     });
     auto *pendingCard = card(content, tr("Erkannter Text · Vorschau"));
@@ -607,7 +564,7 @@ void Window::setupUi() {
     pendingCard->addLayout(pendingActions);
     connect(copyPending_, &QPushButton::clicked, this, [this] {
         if (!pending_.isEmpty()) {
-            if (!copyForOutput(pending_)) {
+            if (!platform_.clipboard().copyForOutput(pending_)) {
                 notify(tr("Zwischenablage nicht verfügbar. Text bleibt in der Vorschau."));
                 return;
             }
@@ -632,7 +589,7 @@ void Window::setupUi() {
     history->addLayout(hActions);
     connect(hCopy, &QPushButton::clicked, this, [this] {
         if (auto *item = historyList_->currentItem())
-            QApplication::clipboard()->setText(item->data(Qt::UserRole + 1).toString());
+            platform_.clipboard().copy(item->data(Qt::UserRole + 1).toString());
     });
     connect(hDelete, &QPushButton::clicked, this, [this] {
         if (auto *item = historyList_->currentItem()) {
@@ -827,8 +784,7 @@ void Window::setupUi() {
     });
     auto *keys = card(layouts[4], tr("Push-to-Talk"));
     triggerState_ = label(tr("Noch nicht festgelegt"));
-    row(keys, tr("Aktuelle Diktattaste"), tr("Die Auswahl erfolgt in den KDE-Systemeinstellungen."))
-        ->addWidget(triggerState_);
+    row(keys, tr("Aktuelle Diktattaste"), platform_.labels().shortcutLocation)->addWidget(triggerState_);
     bindShortcut_ = button(tr("Globale Taste festlegen"), "primary");
     keys->addWidget(bindShortcut_);
     connect(bindShortcut_, &QPushButton::clicked, this, [this] {
@@ -836,14 +792,14 @@ void Window::setupUi() {
             notify(tr("Diktat zuerst beenden oder fortsetzen."));
             return;
         }
-        portal_.bind();
+        trigger_.bind();
     });
     testShortcut_ = button(tr("Taste testen (ohne Mikrofon)"));
     keys->addWidget(testShortcut_);
     shortcutTestState_ = label(tr("Drücken und Loslassen getrennt prüfen."), "muted");
     keys->addWidget(shortcutTestState_);
     connect(testShortcut_, &QPushButton::clicked, this, [this] {
-        if (!portal_.bound() || controller_.active() || busy_)
+        if (!trigger_.bound() || controller_.active() || busy_)
             return;
         shortcutTestActive_ = true;
         shortcutTestPressed_ = false;
@@ -852,10 +808,7 @@ void Window::setupUi() {
         shortcutTestDeadline_.start(10000);
         refreshTrigger();
     });
-    keys->addWidget(
-        label(tr("Wähle im KDE-Dialog die Aktion „Zum Diktieren halten“, drücke deine Taste und bestätige "
-                 "mit Anwenden. Für eine Maus-Seitentaste kann ein separates Remapping auf F13 nötig sein."),
-              "notice"));
+    keys->addWidget(label(platform_.labels().shortcutInstructions, "notice"));
     // Audio and feedback.
     auto *audio = card(layouts[5], tr("Mikrofon"));
     microphones_ = new QComboBox;
@@ -909,19 +862,18 @@ void Window::setupUi() {
     connect(overlayToggle, &QCheckBox::toggled, this,
             [this](bool on) { setOption("feedback", "overlay", on); });
     auto *overlayTest = button(tr("Overlay fünf Sekunden testen"));
+    overlayTest->setEnabled(support_.overlay.supported);
     feedback->addWidget(overlayTest);
     connect(overlayTest, &QPushButton::clicked, this, [this] {
         if (!controller_.active()) {
-            overlayFailed_ = false;
-            overlayMessage("test\n");
+            overlay_.test();
             QTimer::singleShot(5000, this, [this] {
                 if (!controller_.active())
-                    overlayMessage("hide\n");
+                    overlay_.hide();
             });
         }
     });
-    feedback->addWidget(
-        label(tr("LayerShellQt unter Wayland. Bei fehlender Funktion den Tray nutzen."), "muted"));
+    feedback->addWidget(label(platform_.labels().overlayHint, "muted"));
     auto *output = card(layouts[6], tr("Einfügen"));
     outputMode_ = new QComboBox;
     outputMode_->addItem(tr("Vorschau"), "preview");
@@ -939,11 +891,9 @@ void Window::setupUi() {
             setOption("output", "mode", mode);
         refreshOutput();
     });
-    output->addWidget(label(tr("Automatische Ausgabe prüft das Eingabefeld beim Start und vor dem Einfügen. "
-                               "Bei unklarem oder geändertem Fokus bleibt das Ergebnis in der Vorschau. "
-                               "Kopieren kann im KDE-Zwischenablageverlauf sichtbar bleiben."),
-                            "notice"));
+    output->addWidget(label(platform_.labels().outputHint, "notice"));
     auto *grantOutput = button(tr("Tastatursimulation freigeben"));
+    grantOutput->setEnabled(support_.paste.supported);
     output->addWidget(grantOutput);
     connect(grantOutput, &QPushButton::clicked, this, [this] {
         if (controller_.active() || busy_ || meter_ || outputTestActive_ ||
@@ -952,41 +902,43 @@ void Window::setupUi() {
         if (!prepareFocus()) {
             return;
         }
-        if (usesFcitx()) {
+        if (!usesPaste()) {
             auto options = settings_.group("output");
             options["mode"] = "preview";
-            options["adapter"] = "portal";
+            options["adapter"] = output_.id();
             if (!settings_.replace("output", options)) {
                 notify(settings_.error());
                 return;
             }
-            fcitx_.close();
+            direct_.close();
         }
         outputTestRequested_ = false;
         output_.authorize();
         refreshOutput();
     });
-    auto *grantDirect = button(tr("Fcitx5 verbinden · direkte Textausgabe"));
+    auto *grantDirect = button(platform_.labels().grantDirect);
+    grantDirect->setObjectName("grantDirect");
+    grantDirect->setEnabled(support_.direct.supported);
     output->addWidget(grantDirect);
     connect(grantDirect, &QPushButton::clicked, this, [this] {
         if (controller_.active() || busy_ || meter_ || outputTestActive_ ||
             controller_.state() == State::Paused)
             return;
-        if (!fcitx_.authorize()) {
-            notify(tr("Fcitx5-Adapter nicht erreichbar. Prüfe Installation und KDE-Eingabemethode."));
+        if (!direct_.authorize()) {
+            notify(platform_.labels().directSetup);
             return;
         }
         auto options = settings_.group("output");
         options["mode"] = "preview";
-        options["adapter"] = "fcitx";
+        options["adapter"] = direct_.id();
         if (!settings_.replace("output", options)) {
-            fcitx_.close();
+            direct_.close();
             notify(settings_.error());
             return;
         }
         output_.close();
         outputTestRequested_ = false;
-        notify(tr("Fcitx5 verbunden. Bereite den Einfügetest in einem leeren Eingabefeld vor."));
+        notify(platform_.labels().directReady);
         refresh();
     });
     outputAdapterLabel_ = label(QString(), "muted");
@@ -996,11 +948,11 @@ void Window::setupUi() {
     connect(revokeOutput, &QPushButton::clicked, this, [this] {
         outputTestActive_ = outputTestPressed_ = outputTestRequested_ = false;
         outputTestDeadline_.stop();
-        fcitx_.cancel(jobDirectTarget_);
-        fcitx_.cancel(outputTestDirectTarget_);
+        direct_.cancel(jobDirectTarget_);
+        direct_.cancel(outputTestDirectTarget_);
         jobDirectTarget_ = outputTestDirectTarget_ = {};
         output_.close();
-        fcitx_.close();
+        direct_.close();
         auto options = settings_.group("output");
         options["mode"] = "preview";
         if (settings_.replace("output", options))
@@ -1010,13 +962,14 @@ void Window::setupUi() {
         refreshOutput();
     });
     prepareOutputTest_ = button(tr("Einfügetest vorbereiten"), "primary");
+    prepareOutputTest_->setObjectName("prepareOutputTest");
     output->addWidget(prepareOutputTest_);
     connect(prepareOutputTest_, &QPushButton::clicked, this, [this] {
-        if (!outputAuthorized() || !portal_.bound() || controller_.active() || busy_)
+        if (!outputAuthorized() || !trigger_.bound() || controller_.active() || busy_)
             return;
-        if (!usesFcitx() && !prepareFocus())
+        if (!usesDirect() && !prepareFocus())
             return;
-        testUsesFcitx_ = usesFcitx();
+        testUsesDirect_ = usesDirect();
         outputTestActive_ = true;
         outputTestPressed_ = outputTestRequested_ = false;
         outputTestDeadline_.start(30000);
@@ -1025,6 +978,7 @@ void Window::setupUi() {
         refreshOutput();
     });
     enableAutomatic_ = button(tr("Test erfolgreich · automatisch einfügen aktivieren"), "primary");
+    enableAutomatic_->setObjectName("enableAutomatic");
     output->addWidget(enableAutomatic_);
     connect(enableAutomatic_, &QPushButton::clicked, this, [this] {
         if (outputTestRequested_ && outputAuthorized()) {
@@ -1039,7 +993,7 @@ void Window::setupUi() {
     auto *testOutput = button(tr("Unicode-Testtext kopieren"));
     output->addWidget(testOutput);
     connect(testOutput, &QPushButton::clicked, this, [this] {
-        if (copyForOutput(tr("Diktattest – Grüße aus Köln")))
+        if (platform_.clipboard().copyForOutput(tr("Diktattest – Grüße aus Köln")))
             notify(tr("Füge den Testtext manuell in einem leeren externen Editor ein."));
         else
             notify(tr("Zwischenablage nicht verfügbar."));
@@ -1051,7 +1005,8 @@ void Window::setupUi() {
     language->addItem("Deutsch", "de");
     language->setCurrentIndex(settings_.group("app").value("interfaceLanguage") == "de" ? 1 : 0);
     row(general, tr("Oberflächensprache"),
-        tr("Wird nach dem Beenden und erneuten Starten der App übernommen."))->addWidget(language);
+        tr("Wird nach dem Beenden und erneuten Starten der App übernommen."))
+        ->addWidget(language);
     connect(language, &QComboBox::currentIndexChanged, this, [this, language](int index) {
         if (!setOption("app", "interfaceLanguage", language->itemData(index).toString())) {
             QSignalBlocker blocker(language);
@@ -1063,17 +1018,18 @@ void Window::setupUi() {
     general->addWidget(close);
     connect(close, &QCheckBox::toggled, this, [this](bool on) { setOption("app", "closeToTray", on); });
     auto *autostart = new QCheckBox(tr("Beim Anmelden starten"));
+    autostart->setEnabled(support_.autostart.supported);
     autostart->setObjectName("autostart");
     autostart->setChecked(settings_.group("app").value("autostart").toBool());
     general->addWidget(autostart);
     connect(autostart, &QCheckBox::toggled, this, [this, autostart](bool enabled) {
         QString error;
         const bool before = settings_.group("app").value("autostart").toBool();
-        if (controller_.active() || busy_ || !updateAutostart(enabled, error) ||
+        if (controller_.active() || busy_ || !platform_.autostart().update(enabled, error) ||
             !setOption("app", "autostart", enabled)) {
             QString ignored;
             if (before != enabled && error.isEmpty())
-                updateAutostart(before, ignored);
+                platform_.autostart().update(before, ignored);
             QSignalBlocker blocker(autostart);
             autostart->setChecked(before);
             notify(error.isEmpty() ? tr("Autostart konnte nicht geändert werden.") : error);
@@ -1087,7 +1043,7 @@ void Window::setupUi() {
         const auto options = settings_.group("app");
         QString error;
         if (controller_.active() || busy_ ||
-            (options.value("autostart").toBool() && !updateAutostart(true, error)) ||
+            (options.value("autostart").toBool() && !platform_.autostart().update(true, error)) ||
             !setOption("app", "startHidden", enabled)) {
             const QSignalBlocker blocker(startHidden);
             startHidden->setChecked(options.value("startHidden").toBool());
@@ -1122,10 +1078,7 @@ void Window::setupUi() {
             refreshHistory();
         }
     });
-    privacy->addWidget(
-        label(tr("Audio bleibt im Arbeitsspeicher. Verlauf wird lokal im Klartext gespeichert. Kopierte "
-                 "Texte können im KDE-Zwischenablageverlauf verbleiben."),
-              "muted"));
+    privacy->addWidget(label(platform_.labels().privacy, "muted"));
     auto *diag = card(layouts[9], tr("Systemprüfung"));
     diagnostics_ = label("");
     diag->addWidget(diagnostics_);
@@ -1169,25 +1122,7 @@ void Window::setupTray() {
         }
     });
 }
-void Window::overlayMessage(const QByteArray &message) {
-#ifdef PTD_LAYER_SHELL
-    if (overlayFailed_ || !QGuiApplication::platformName().startsWith("wayland"))
-        return;
-    if (overlay_.state() == QProcess::NotRunning) {
-        if (message == "hide\n")
-            return;
-        overlay_.setProgram(QCoreApplication::applicationFilePath());
-        overlay_.setArguments({"--overlay", QLocale().language() == QLocale::German ? "--de" : "--en"});
-        overlay_.setStandardOutputFile(QProcess::nullDevice());
-        overlay_.setStandardErrorFile(QProcess::nullDevice());
-        overlay_.start();
-    }
-    if (overlay_.bytesToWrite() < 4096)
-        overlay_.write(message);
-#else
-    Q_UNUSED(message);
-#endif
-}
+
 void Window::notify(const QString &text) {
     message_->setText(text);
 }
@@ -1225,40 +1160,38 @@ void Window::refresh() {
     const auto language = displayLanguage(settings_.group("speech"));
     languages_->setText(language + " ▾");
     modelLanguages_->setText(language + " ▾");
-    diagnostics_->setText(
-        tr("Sitzung: %1\nQt: %2\nGlobalShortcuts: %3\nGlobale Bindung: %4\nAusgabe: "
-           "%5\nBackend: CPU\nModell: %6")
-            .arg(QString::fromUtf8(qgetenv("XDG_SESSION_TYPE")), QString::fromLatin1(qVersion()),
-                 headless_ ? tr("Geräteprüfung im Headless-Test deaktiviert")
-                           : (portal_.available() ? tr("verfügbar") : tr("nicht verfügbar")),
-                 portal_.bound() ? portal_.dictationShortcut() : tr("unbelegt"),
-                 outputMode_ ? outputMode_->currentText() +
-                                   (usesFcitx() ? (fcitx_.authorized() ? tr(" · Fcitx5 verbunden")
-                                                                       : tr(" · Fcitx5 nicht verbunden"))
-                                                : (output_.authorized() ? tr(" · Portal freigegeben")
-                                                                        : tr(" · ohne Tastatursimulation")))
-                             : tr("Vorschau"),
-                 activeModel_.isEmpty() ? tr("keines") : activeModel_.left(12)));
+    diagnostics_->setText(platform_.labels().diagnostics.arg(
+        platform_.sessionName(), QString::fromLatin1(qVersion()),
+        headless_ ? tr("Geräteprüfung im Headless-Test deaktiviert")
+                  : (trigger_.available() ? tr("verfügbar") : tr("nicht verfügbar")),
+        trigger_.bound() ? trigger_.dictationShortcut() : tr("unbelegt"),
+        outputMode_ ? outputMode_->currentText() +
+                          (usesDirect() ? (direct_.authorized() ? platform_.labels().directConnected
+                                                                : platform_.labels().directDisconnected)
+                                        : (output_.authorized() ? platform_.labels().pasteGranted
+                                                                : tr(" · ohne Tastatursimulation")))
+                    : tr("Vorschau"),
+        activeModel_.isEmpty() ? tr("keines") : activeModel_.left(12)));
 }
 void Window::refreshTrigger() {
     if (!triggerState_ || !triggerLink_ || !bindShortcut_ || !testShortcut_)
         return;
     const bool editable = !controller_.active() && !busy_ && !meter_ && controller_.state() != State::Paused;
     const auto stored = settings_.group("trigger").value("shortcut").toString();
-    if (portal_.bound()) {
-        triggerState_->setText(portal_.dictationShortcut());
-        triggerLink_->setText(portal_.dictationShortcut() + " ›");
+    if (trigger_.bound()) {
+        triggerState_->setText(trigger_.dictationShortcut());
+        triggerLink_->setText(trigger_.dictationShortcut() + " ›");
         bindShortcut_->setText(tr("Globale Taste ändern"));
     } else {
-        triggerState_->setText(portal_.pending()  ? tr("Verbindung wird eingerichtet …")
+        triggerState_->setText(trigger_.pending() ? tr("Verbindung wird eingerichtet …")
                                : stored.isEmpty() ? tr("Noch nicht festgelegt")
                                                   : tr("%1 · nicht verbunden").arg(stored));
         triggerLink_->setText(tr("Taste festlegen"));
         bindShortcut_->setText(tr("Globale Taste festlegen"));
     }
-    bindShortcut_->setEnabled(editable && !portal_.pending() && !shortcutTestActive_ &&
-                              !shortcutTestPressed_);
-    testShortcut_->setEnabled(editable && portal_.bound() && !shortcutTestActive_ && !shortcutTestPressed_);
+    bindShortcut_->setEnabled(support_.shortcuts.supported && editable && !trigger_.pending() &&
+                              !shortcutTestActive_ && !shortcutTestPressed_);
+    testShortcut_->setEnabled(editable && trigger_.bound() && !shortcutTestActive_ && !shortcutTestPressed_);
 }
 bool Window::setOption(const QString &group, const QString &key, const QJsonValue &value) {
     if (controller_.active() || busy_) {
@@ -1315,10 +1248,10 @@ void Window::begin(bool internal) {
     }
     if (controller_.held())
         return;
-    jobUsesFcitx_ = !ownTestField && usesFcitx();
-    jobDirectTarget_ = jobUsesFcitx_ ? fcitx_.acquire() : DirectTarget{};
+    jobUsesDirect_ = !ownTestField && usesDirect();
+    jobDirectTarget_ = jobUsesDirect_ ? direct_.acquire() : DirectTarget{};
     if (jobDirectTarget_.kind == FocusKind::Protected) {
-        notify(tr("Geschützter Fcitx5-Eingabekontext. Aufnahme verworfen."));
+        notify(platform_.labels().protectedRecording);
         return;
     }
     internal_ = internal;
@@ -1326,7 +1259,7 @@ void Window::begin(bool internal) {
     jobTarget_ = target;
     auto id = controller_.press();
     if (!id) {
-        fcitx_.cancel(jobDirectTarget_);
+        direct_.cancel(jobDirectTarget_);
         jobDirectTarget_ = {};
         return;
     }
@@ -1367,7 +1300,7 @@ void Window::release(bool timedOut) {
     const auto cancellation = cancelled_;
     notify(tr("Transkribiere …"));
     if (settings_.group("feedback").value("overlay").toBool())
-        overlayMessage("processing\n");
+        overlay_.processing();
     refresh();
     QMetaObject::invokeMethod(engine_, [this, id, audio = std::move(audio), config, cancellation,
                                         duration]() mutable {
@@ -1375,7 +1308,7 @@ void Window::release(bool timedOut) {
         audio.bytes.fill('\0');
         QMetaObject::invokeMethod(this, [this, id, result = std::move(result), duration] {
             busy_ = false;
-            overlayMessage("hide\n");
+            overlay_.hide();
             if (!controller_.result(id)) {
                 refresh();
                 return;
@@ -1402,16 +1335,22 @@ void Window::release(bool timedOut) {
                 } else {
                     const auto mode = settings_.group("output").value("mode").toString();
                     QString reason;
-                    bool discard = false;
+
                     if (!outputToTestField_ && !timedOut_ && !result.uncertain && mode == "automatic") {
-                        reason = jobUsesFcitx_ ? attemptDirect(transformed.text, jobDirectTarget_, discard)
-                                               : attemptPaste(transformed.text, jobTarget_);
-                        if (reason.isEmpty())
+                        const auto delivery = jobUsesDirect_
+                                                  ? attemptDirect(transformed.text, jobDirectTarget_)
+                                                  : attemptPaste(transformed.text, jobTarget_);
+                        if (delivery.result == CommitResult::Requested)
                             notify(tr("Einfügen angefordert. Bereit für das nächste Diktat."));
+                        else {
+                            if (delivery.result != CommitResult::Protected)
+                                queuePreview(transformed.text);
+                            notify(delivery.message);
+                        }
                     } else if (!outputToTestField_ && !timedOut_ && !result.uncertain &&
                                mode == "clipboard" && jobTarget_.kind == FocusKind::Editable &&
                                focus_.unchanged(jobTarget_)) {
-                        if (copyForOutput(transformed.text))
+                        if (platform_.clipboard().copyForOutput(transformed.text))
                             notify(tr("Text kopiert. Bereit für das nächste Diktat."));
                         else
                             reason = tr("Zwischenablage nicht verfügbar. Text in Vorschau.");
@@ -1419,13 +1358,12 @@ void Window::release(bool timedOut) {
                         reason = result.uncertain ? tr("Sprache prüfen. Text zur Vorschau zurückgehalten.")
                                                   : tr("Text in Vorschau. Weitere Diktate bleiben möglich.");
                     if (!reason.isEmpty()) {
-                        if (!discard)
-                            queuePreview(transformed.text);
+                        queuePreview(transformed.text);
                         notify(reason);
                     }
                 }
             }
-            fcitx_.cancel(jobDirectTarget_);
+            direct_.cancel(jobDirectTarget_);
             jobDirectTarget_ = {};
             controller_.finish(id);
             refresh();
@@ -1433,11 +1371,11 @@ void Window::release(bool timedOut) {
     });
 }
 void Window::cancel() {
-    fcitx_.cancel(jobDirectTarget_);
+    direct_.cancel(jobDirectTarget_);
     jobDirectTarget_ = {};
-    fcitx_.cancel(outputTestDirectTarget_);
+    direct_.cancel(outputTestDirectTarget_);
     outputTestDirectTarget_ = {};
-    overlayMessage("hide\n");
+    overlay_.hide();
     if (cancelled_)
         cancelled_->store(true);
     controller_.cancel();
@@ -1452,14 +1390,14 @@ void Window::togglePause() {
     if (controller_.state() == State::Paused) {
         controller_.resume(ready_);
         if (!headless_ && settings_.group("trigger").value("kind").toString() == "keyboard")
-            portal_.restore();
+            trigger_.restore();
         else
             notify(tr("Fortgesetzt. Globale Taste bei Bedarf erneut freigeben."));
         if (!headless_ && settings_.group("output").value("mode").toString() == "automatic") {
-            if (usesFcitx()) {
-                if (!fcitx_.authorize())
-                    notify(tr("Fcitx5-Adapter nicht erreichbar. Text bleibt in Vorschau."));
-            } else if (focus_.start())
+            if (usesDirect()) {
+                if (!direct_.authorize())
+                    notify(platform_.labels().directUnavailable);
+            } else if (usesPaste() && focus_.start())
                 output_.authorize();
         }
     } else {
@@ -1468,9 +1406,9 @@ void Window::togglePause() {
         shortcutTestDeadline_.stop();
         outputTestActive_ = outputTestPressed_ = outputTestRequested_ = false;
         outputTestDeadline_.stop();
-        portal_.close();
+        trigger_.close();
         output_.close();
-        fcitx_.close();
+        direct_.close();
         focus_.invalidate();
         controller_.pause();
         notify(tr("Pausiert. Globale Belegung freigegeben."));
@@ -1690,104 +1628,87 @@ void Window::importModel() {
         });
     });
 }
-bool Window::copyForOutput(const QString &text) {
-    auto *clipboard = QApplication::clipboard();
-    clipboard->setText(text);
-    if (clipboard->ownsClipboard())
-        return true;
-    // On Plasma Wayland, a background client may not own the clipboard. Klipper is the running desktop's
-    // clipboard manager.
-    if (!qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive))
-        return false;
-    const auto bus = QDBusConnection::sessionBus();
-    auto set = QDBusMessage::createMethodCall("org.kde.klipper", "/klipper", "org.kde.klipper.klipper",
-                                              "setClipboardContents");
-    set.setArguments({text});
-    if (bus.call(set, QDBus::Block, 1000).type() == QDBusMessage::ErrorMessage)
-        return false;
-    const auto get = QDBusMessage::createMethodCall("org.kde.klipper", "/klipper", "org.kde.klipper.klipper",
-                                                    "getClipboardContents");
-    const auto reply = bus.call(get, QDBus::Block, 1000);
-    return reply.type() == QDBusMessage::ReplyMessage && reply.arguments().size() == 1 &&
-           reply.arguments().first().toString() == text;
+bool Window::usesPaste() const {
+    return support_.paste.supported && settings_.group("output").value("adapter").toString() == output_.id();
 }
-bool Window::usesFcitx() const {
-    return settings_.group("output").value("adapter").toString() == "fcitx";
+bool Window::usesDirect() const {
+    return support_.direct.supported && settings_.group("output").value("adapter").toString() == direct_.id();
 }
 bool Window::outputAuthorized() const {
-    return usesFcitx() ? fcitx_.authorized() : output_.authorized();
+    return usesDirect() ? direct_.authorized() : usesPaste() && output_.authorized();
 }
 bool Window::prepareFocus() {
     if (!focus_.start()) {
         notify(tr("Fokusprüfung nicht verfügbar. Verwende Kopieren."));
         return false;
     }
-    if (FocusGuard::desktopAccessibility() == AccessibilityStatus::Disabled) {
+    if (focus_.accessibility() == AccessibilityStatus::Disabled) {
         const auto answer = QMessageBox::question(
             this, tr("Barrierefreiheit für die Textausgabe"),
             tr("Die Desktop-Barrierefreiheit ist deaktiviert. Sie ermöglicht die Prüfung des fokussierten "
                "Eingabefelds. Soll die Einstellung für deinen Benutzer aktiviert werden? Andere Programme "
                "können dann ebenfalls zugängliche UI-Informationen abrufen."),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-        if (answer != QMessageBox::Yes || !FocusGuard::enableDesktopAccessibility()) {
+        if (answer != QMessageBox::Yes || !focus_.enableAccessibility()) {
             notify(tr("Desktop-Barrierefreiheit nicht aktiviert. Vorschau bleibt verfügbar."));
             return false;
         }
     }
     return true;
 }
-QString Window::attemptPaste(const QString &text, const FocusSnapshot &target) {
-    if (!output_.authorized())
-        return tr("Tastatursimulation nicht freigegeben. Text in Vorschau.");
+Window::Delivery Window::attemptPaste(const QString &text, const FocusSnapshot &target) {
+    if (!usesPaste() || !output_.authorized())
+        return {CommitResult::Rejected, tr("Tastatursimulation nicht freigegeben. Text in Vorschau.")};
     if (target.kind != FocusKind::Editable)
-        return tr("Kein editierbares Eingabefeld beim Start erkannt. Text in Vorschau.");
+        return {CommitResult::Rejected,
+                tr("Kein editierbares Eingabefeld beim Start erkannt. Text in Vorschau.")};
     if (!focus_.unchanged(target))
-        return tr("Eingabefokus hat sich geändert oder ist nicht mehr verfügbar. Text in Vorschau.");
+        return {CommitResult::Rejected,
+                tr("Eingabefokus hat sich geändert oder ist nicht mehr verfügbar. Text in Vorschau.")};
     if (QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier)
-        return tr("Modifikatortaste noch gedrückt. Text in Vorschau.");
-    if (!copyForOutput(text) || !focus_.unchanged(target) ||
+        return {CommitResult::Rejected, tr("Modifikatortaste noch gedrückt. Text in Vorschau.")};
+    if (!platform_.clipboard().copyForOutput(text) || !focus_.unchanged(target) ||
         QGuiApplication::queryKeyboardModifiers() != Qt::NoModifier)
-        return tr("Zwischenablage oder Fokus unklar. Kein Einfügen ausgelöst.");
+        return {CommitResult::Rejected, tr("Zwischenablage oder Fokus unklar. Kein Einfügen ausgelöst.")};
     if (!output_.requestPaste())
-        return tr("Einfügeanforderung unklar. Prüfe das Zielfeld vor einer manuellen Wiederholung.");
-    return {};
+        return {CommitResult::Rejected,
+                tr("Einfügeanforderung unklar. Prüfe das Zielfeld vor einer manuellen Wiederholung.")};
+    return {CommitResult::Requested, {}};
 }
-QString Window::attemptDirect(const QString &text, const DirectTarget &target, bool &discard) {
-    if (!fcitx_.authorized())
-        return tr("Fcitx5 nicht verbunden. Text in Vorschau.");
+Window::Delivery Window::attemptDirect(const QString &text, const DirectTarget &target) {
+    if (!direct_.authorized())
+        return {CommitResult::Rejected, platform_.labels().directDenied};
     if (target.kind != FocusKind::Editable)
-        return tr("Kein zulässiger Fcitx5-Eingabekontext beim Start erkannt. Text in Vorschau.");
-    const auto result = fcitx_.commit(target, text);
-    if (result == fcitx_protocol::CommitResult::Protected) {
-        discard = true;
-        return tr("Geschützter Fcitx5-Eingabekontext. Ergebnis verworfen.");
+        return {CommitResult::Rejected, platform_.labels().directNoTarget};
+    const auto result = direct_.commit(target, text);
+    if (result == CommitResult::Protected) {
+        return {CommitResult::Protected, platform_.labels().directProtected};
     }
-    if (result != fcitx_protocol::CommitResult::Requested)
-        return tr("Fcitx5-Übernahme nicht bestätigt. Prüfe das Zielfeld vor einer Wiederholung.");
-    return {};
+    if (result != CommitResult::Requested)
+        return {CommitResult::Rejected, platform_.labels().directUnconfirmed};
+    return {CommitResult::Requested, {}};
 }
 void Window::confirmOutput() {
     if (pending_.isEmpty() || busy_ || controller_.active() || outputTestActive_ || outputTestPressed_)
         return;
     const auto target = focus_.snapshot();
-    const auto directTarget = usesFcitx() ? fcitx_.acquire() : DirectTarget{};
+    const auto directTarget = usesDirect() ? direct_.acquire() : DirectTarget{};
     if (target.kind == FocusKind::Protected || directTarget.kind == FocusKind::Protected) {
-        fcitx_.cancel(directTarget);
+        direct_.cancel(directTarget);
         pending_.clear();
         updatePending();
         notify(tr("Geschütztes Ziel. Ergebnis verworfen."));
         return;
     }
-    bool discard = false;
-    const auto error =
-        usesFcitx() ? attemptDirect(pending_, directTarget, discard) : attemptPaste(pending_, target);
-    fcitx_.cancel(directTarget);
-    if (!error.isEmpty()) {
-        if (discard) {
+    const auto delivery =
+        usesDirect() ? attemptDirect(pending_, directTarget) : attemptPaste(pending_, target);
+    direct_.cancel(directTarget);
+    if (delivery.result != CommitResult::Requested) {
+        if (delivery.result == CommitResult::Protected) {
             pending_.clear();
             updatePending();
         }
-        notify(error);
+        notify(delivery.message);
         return;
     }
     pending_.clear();
@@ -1819,17 +1740,19 @@ void Window::refreshOutput() {
     if (!outputMode_ || !enableAutomatic_ || !prepareOutputTest_)
         return;
     QSignalBlocker blocker(outputMode_);
-    outputMode_->setCurrentIndex(
-        std::max(0, outputMode_->findData(settings_.group("output").value("mode").toString())));
+    const auto mode = settings_.group("output").value("mode").toString();
+    const bool unknown = !usesDirect() && !usesPaste();
+    outputMode_->setCurrentIndex(unknown && mode == "automatic" ? 0
+                                                                : std::max(0, outputMode_->findData(mode)));
     const bool editable = !busy_ && !controller_.active() && !meter_ && controller_.state() != State::Paused;
     outputMode_->setEnabled(editable && !outputTestActive_);
     if (outputAdapterLabel_)
         outputAdapterLabel_->setText(
-            usesFcitx() ? (fcitx_.authorized() ? tr("Ausgabeweg: Fcitx5 verbunden")
-                                               : tr("Ausgabeweg: Fcitx5 nicht verbunden"))
-                        : (output_.authorized() ? tr("Ausgabeweg: Desktop-Portal freigegeben")
-                                                : tr("Ausgabeweg: Desktop-Portal nicht freigegeben")));
-    prepareOutputTest_->setEnabled(editable && outputAuthorized() && portal_.bound() && !outputTestActive_ &&
+            unknown ? tr("Vorschau")
+            : usesDirect()
+                ? (direct_.authorized() ? platform_.labels().directActive : platform_.labels().directInactive)
+                : (output_.authorized() ? platform_.labels().pasteActive : platform_.labels().pasteInactive));
+    prepareOutputTest_->setEnabled(editable && outputAuthorized() && trigger_.bound() && !outputTestActive_ &&
                                    !outputTestPressed_);
     enableAutomatic_->setEnabled(editable && outputAuthorized() && outputTestRequested_);
 }

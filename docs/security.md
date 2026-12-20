@@ -36,3 +36,20 @@ One-use, expiring leases bind commits to the original focused input context. Foc
 The background login option is limited to the application's managed autostart entry. The entry uses the current executable and an explicit `--autostart` argument; a foreign entry is preserved. Hidden startup requires a configured model, global shortcut and reachable system tray so the user retains control. A duplicate login invocation leaves the existing window state alone. Fcitx5 startup retries are bounded, require the previously approved automatic mode, and stop if that mode is revoked or the application is paused.
 
 The optional development-build application-menu launcher uses the absolute path to the project's executable and the user-owned XDG applications directory. Installation validates the executable, escapes desktop entry field codes, atomically replaces its own managed entry and preserves a foreign entry with the same desktop ID. Removal targets only the marked entry. No root permission or new input permission is required.
+
+## Desktop adapter review · 2026-12-20
+
+Scope covered shortcut and lock signals, output authorization, focus continuity,
+clipboard ownership, direct targets and autostart. The application links one
+trusted native implementation. There is no runtime plugin search for desktop
+services. The separate Fcitx5 module retains its existing D-Bus trust checks.
+
+A regression test reproduced implicit paste selection for an unknown saved
+adapter ID with a preauthorized paste service. The UI now checks the exact
+supported ID on restore, resume, confirmation and paste. Unknown automatic
+routes display preview without rewriting the saved preference or requesting
+another permission. Adapter changes still require a fresh confirmed test.
+Delivery decisions use typed results independently of translated messages.
+Tests cover lost grants, stale release, protected targets, lock cleanup,
+changes during copying and preservation of foreign autostart entries.
+Real field detection, delivery and hardware behavior still need session tests.

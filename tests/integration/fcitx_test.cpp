@@ -1,4 +1,4 @@
-#include "platform/linux/fcitx_output.h"
+#include "platform/linux/fcitx/fcitx_output.h"
 #include <QCoreApplication>
 #include <QDBusArgument>
 #include <QDBusConnection>

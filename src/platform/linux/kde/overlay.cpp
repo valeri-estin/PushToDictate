@@ -1,5 +1,5 @@
 #include "overlay.h"
-#include "translations.h"
+#include "ui/translations.h"
 #include <QApplication>
 #include <QFrame>
 #include <QHBoxLayout>

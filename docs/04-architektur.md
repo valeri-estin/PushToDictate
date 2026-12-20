@@ -53,3 +53,13 @@ Geräteformat aushandeln und protokollieren. Mehrkanalton verzerrungsarm in Mono
 Unter 150 ms als Fehldruck behandeln. Stille mit getesteter Sprachaktivitätserkennung aussortieren. Leise Wörter und kurze Antworten wie „Ja“ separat prüfen. Keine erfundenen Standardtexte bei leerem Ergebnis. UI-Töne vom Mikrofonpfad trennen. Keine Audioaufzeichnung im Leerlauf. Startlatenz und abgeschnittene erste Silbe mit echtem Gerät messen.
 
 whisper.cpp als Bibliothek mit festgelegter Revision einbinden. Sprachentscheidung nach 10-sprachen.md vor jeder Transkription, ausgewählte Codes im Auftrag fixieren, Übersetzung aus, keine Zeitstempel im Ausgabetext, kein Kontext früherer Diktate. Segmente in Reihenfolge verbinden, innere Leerzeichen und Umlaute erhalten. Kein Shell-Aufruf mit Nutztext. Abbruchfunktion der gewählten Revision prüfen. Bei fehlender Unterbrechbarkeit Ergebnis konsequent verwerfen.
+
+## A5 · Desktop services
+
+The [platform services decision](decisions/0002-platform-services.md) describes
+the implemented boundary. The Qt window receives services at construction.
+The Linux factory owns native connections, the overlay process and desktop
+settings integration. Shared code retains the job lifecycle, confirmation
+policy, preview and the choice of a single output route per job. The Qt-free
+controller stays in `ptd_core`. Desktop availability never establishes permission
+to insert text.

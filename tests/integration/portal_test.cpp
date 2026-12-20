@@ -1,14 +1,16 @@
-#include "platform/linux/focus.h"
-#include "platform/linux/output.h"
-#include "platform/linux/portal.h"
+#include "platform/common/factory.h"
 #include <QCoreApplication>
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QDBusObjectPath>
 #include <QDBusVariant>
 #include <QDBusVirtualObject>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QProcess>
+#include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
 #include <functional>
@@ -219,6 +221,9 @@ bool counts(int created, int bound) {
         }                                                                                                    \
     } while (false)
 int main(int argc, char **argv) {
+    QTemporaryDir config;
+    CHECK(config.isValid());
+    qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QCoreApplication app(argc, argv);
     qDBusRegisterMetaType<TestShortcut>();
     qDBusRegisterMetaType<QList<TestShortcut>>();
@@ -239,16 +244,32 @@ int main(int argc, char **argv) {
     backend.start(app.applicationFilePath(), {"--fake-portal"});
     CHECK(backend.waitForReadyRead(5000));
     CHECK(backend.readAllStandardOutput().contains("ready"));
-    CHECK(ptd::FocusGuard::desktopAccessibility() == ptd::AccessibilityStatus::Disabled);
-    CHECK(ptd::FocusGuard::desktopAccessibility() == ptd::AccessibilityStatus::Disabled);
-    CHECK(ptd::FocusGuard::enableDesktopAccessibility());
-    CHECK(ptd::FocusGuard::desktopAccessibility() == ptd::AccessibilityStatus::Enabled);
-    ptd::Portal portal;
+    auto platform = ptd::PlatformFactory::create();
+    auto &focus = platform->focus();
+    auto &login = platform->autostart();
+    QString error;
+    QFile entry(config.filePath("autostart/dev.estin.PushToDictate.desktop"));
+    CHECK(login.update(true, error) && login.enabled());
+    CHECK(entry.open(QIODevice::ReadOnly));
+    CHECK(entry.readAll().contains("\" --autostart\n"));
+    entry.close();
+    CHECK(login.update(false, error) && !entry.exists());
+    CHECK(entry.open(QIODevice::WriteOnly));
+    CHECK(entry.write("unmanaged") == 9);
+    entry.close();
+    CHECK(!login.update(true, error) && !login.update(false, error));
+    CHECK(entry.open(QIODevice::ReadOnly) && entry.readAll() == "unmanaged");
+    CHECK(platform->pasteOutput().id() == "portal" && platform->directOutput().id() == "fcitx");
+    CHECK(focus.accessibility() == ptd::AccessibilityStatus::Disabled);
+    CHECK(focus.accessibility() == ptd::AccessibilityStatus::Disabled);
+    CHECK(focus.enableAccessibility());
+    CHECK(focus.accessibility() == ptd::AccessibilityStatus::Enabled);
+    auto &portal = platform->trigger();
     int pressed = 0, released = 0, confirmed = 0, lost = 0;
-    QObject::connect(&portal, &ptd::Portal::pressed, [&] { ++pressed; });
-    QObject::connect(&portal, &ptd::Portal::released, [&] { ++released; });
-    QObject::connect(&portal, &ptd::Portal::confirmReleased, [&] { ++confirmed; });
-    QObject::connect(&portal, &ptd::Portal::lost, [&] { ++lost; });
+    QObject::connect(&portal, &ptd::ITrigger::pressed, [&] { ++pressed; });
+    QObject::connect(&portal, &ptd::ITrigger::released, [&] { ++released; });
+    QObject::connect(&portal, &ptd::ITrigger::confirmReleased, [&] { ++confirmed; });
+    QObject::connect(&portal, &ptd::ITrigger::lost, [&] { ++lost; });
     portal.bind();
     CHECK(until([&] { return !portal.pending(); }));
     CHECK(counts(2, 1));    // First KDE registration reattaches once to its newly created component.
@@ -272,7 +293,7 @@ int main(int argc, char **argv) {
     portal.bind();
     CHECK(until([&] { return portal.bound() && !portal.pending(); }));
     CHECK(counts(4, 2));
-    ptd::OutputPortal output;
+    auto &output = platform->pasteOutput();
     CHECK(!output.requestPaste());
     output.authorize();
     CHECK(until([&] { return output.authorized(); }));
@@ -287,7 +308,15 @@ int main(int argc, char **argv) {
     backend.waitForFinished(2000);
     CHECK(until([&] { return lost == 1 && !portal.bound(); }));
     CHECK(released == 1); // The disappearing service cannot fabricate a release or output.
-    CHECK(ptd::FocusGuard::desktopAccessibility() == ptd::AccessibilityStatus::Unavailable);
-    CHECK(!ptd::FocusGuard::enableDesktopAccessibility());
+    CHECK(focus.accessibility() == ptd::AccessibilityStatus::Unavailable);
+    CHECK(!focus.enableAccessibility());
+    auto bus = QDBusConnection::sessionBus();
+    CHECK(bus.registerService("org.freedesktop.ScreenSaver"));
+    bool locked = false;
+    QObject::connect(&platform->session(), &ptd::ISessionMonitor::locked, [&] { locked = true; });
+    auto lock = QDBusMessage::createSignal("/ScreenSaver", "org.freedesktop.ScreenSaver", "ActiveChanged");
+    lock << true;
+    CHECK(bus.send(lock));
+    CHECK(until([&] { return locked; }));
     return 0;
 }

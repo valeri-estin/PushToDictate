@@ -1,10 +1,10 @@
 #include "settings.h"
 #include <QDir>
-#include <QObject>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QObject>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -13,8 +13,10 @@ namespace ptd {
 QJsonObject Settings::defaults() {
     return {
         {"schemaVersion", 2},
-        {"app", QJsonObject{{"interfaceLanguage", "en"}, {"autostart", false},
-                             {"startHidden", false}, {"closeToTray", true}}},
+        {"app", QJsonObject{{"interfaceLanguage", "en"},
+                            {"autostart", false},
+                            {"startHidden", false},
+                            {"closeToTray", true}}},
         {"trigger", QJsonObject{{"kind", "unbound"},
                                 {"deviceId", QJsonValue::Null},
                                 {"codes", QJsonArray{}},

@@ -2,16 +2,12 @@
 #include "audio/capture.h"
 #include "controller.h"
 #include "models/catalog.h"
-#include "platform/linux/fcitx_output.h"
-#include "platform/linux/focus.h"
-#include "platform/linux/output.h"
-#include "platform/linux/portal.h"
+#include "platform/interfaces/desktop.h"
 #include "speech/engine.h"
 #include "storage/settings.h"
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QMainWindow>
-#include <QProcess>
 #include <QSqlDatabase>
 #include <QSystemTrayIcon>
 #include <QThread>
@@ -30,7 +26,7 @@ class Wave;
 class Window : public QMainWindow {
     Q_OBJECT
   public:
-    explicit Window(bool headless = false, QWidget *parent = nullptr);
+    explicit Window(IPlatformServices &platform, bool headless = false, QWidget *parent = nullptr);
     ~Window() override;
     bool startHiddenAtLogin() const;
 
@@ -60,40 +56,44 @@ class Window : public QMainWindow {
     QAudioDevice device() const;
     void updatePending();
     Q_SLOT void queuePreview(const QString &text);
-    bool copyForOutput(const QString &text);
     bool prepareFocus();
-    bool usesFcitx() const;
+    bool usesPaste() const;
+    bool usesDirect() const;
     bool outputAuthorized() const;
-    QString attemptPaste(const QString &text, const FocusSnapshot &target);
-    QString attemptDirect(const QString &text, const DirectTarget &target, bool &discard);
+    struct Delivery {
+        CommitResult result;
+        QString message;
+    };
+    Delivery attemptPaste(const QString &text, const FocusSnapshot &target);
+    Delivery attemptDirect(const QString &text, const DirectTarget &target);
     void refreshOutput();
-    void restoreFcitxAtStartup(int retries);
-    void overlayMessage(const QByteArray &message);
+    void restoreDirectAtStartup(int retries);
     void confirmOutput();
     void refreshTrigger();
     bool setOption(const QString &group, const QString &key, const QJsonValue &value);
     Settings settings_;
     Controller controller_;
     Capture capture_;
-    Portal portal_;
-    FocusGuard focus_;
-    OutputPortal output_;
-    FcitxOutput fcitx_;
+    IPlatformServices &platform_;
+    const PlatformCapabilities support_;
+    ITrigger &trigger_;
+    IFocusGuard &focus_;
+    IPasteOutput &output_;
+    IDirectOutput &direct_;
+    IOverlay &overlay_;
     Downloader downloader_;
     QThread worker_;
     Engine *engine_ = nullptr;
     QTimer ticker_, deadline_, expiry_, meterDeadline_, shortcutTestDeadline_, outputTestDeadline_;
     QElapsedTimer elapsed_;
     QSystemTrayIcon tray_;
-    QProcess overlay_;
     float recentPeak_ = 0;
-    bool overlayFailed_ = false;
     bool shortcutTestActive_ = false, shortcutTestPressed_ = false;
     bool outputTestActive_ = false, outputTestPressed_ = false, outputTestRequested_ = false;
     bool outputToTestField_ = false;
     FocusSnapshot jobTarget_, outputTestTarget_;
     DirectTarget jobDirectTarget_, outputTestDirectTarget_;
-    bool jobUsesFcitx_ = false, testUsesFcitx_ = false;
+    bool jobUsesDirect_ = false, testUsesDirect_ = false;
     QSqlDatabase history_;
     bool headless_ = false;
     bool busy_ = false, ready_ = false, internal_ = false, timedOut_ = false, meter_ = false,

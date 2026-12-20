@@ -157,3 +157,26 @@ the source strings and placeholders. CMake was unavailable for `just check`.
 Changed translation units and resources were rebuilt with temporary Debian Qt
 headers and tools and linked with existing unchanged build objects. A clean
 build and live KDE tray and Wayland overlay checks remain unverified.
+
+## 2026-12-20 · Platform services regression
+
+Baseline was `92f5a0d`. All eight previous tests passed across the initial
+run and a rerun of the two session-bus tests outside the sandbox. The sandbox
+prevented isolated session buses from starting. Temporary Debian tools and
+development files were extracted outside the repository. The local whisper.cpp
+checkout matched the pinned revision. No speech models, system packages,
+permissions, remappers or installed add-ons were changed.
+
+| Check | Evidence | Remaining verification |
+|---|---|---|
+| Shared UI | `just platform-test` passed. No Linux backend in the test build and no direct Qt DBus, AT-SPI, Fcitx5 or LayerShellQt dependency in the ELF dynamic entries. | Native Windows and macOS builds are outside this change. |
+| Debian native | Fresh dev configuration with AT-SPI, LayerShellQt and Fcitx5. `just check` passed 9/9. `just core-test` and `just lint` passed. | Other distributions and display servers remain unverified. |
+| UI and settings | English and German offscreen initial-window screenshots were byte-identical to the previous executable. All 284 catalog keys match. Smoke tests exercised language switching, model selection, previews and autostart. | Actual login and tray interaction. |
+| Triggers and session | Isolated portal test through the native factory verified KDE reattachment, duplicate events, pause/resume, service loss, lock forwarding and managed/foreign autostart entries. | Physical key, live screen lock and reconnect. |
+| Output | Simulated focus changes, stale releases, adapter changes, unknown IDs, lost grants and protected targets passed. Native isolated Fcitx5 and fixed portal paste tests passed. | Recheck real Kate, Brave and Codex fields and an automatic spoken dictation. |
+| Live KDE | Environment probe reported Wayland, two audio inputs, tray and GlobalShortcuts. Overlay accepted test/hide and exited normally. | Visibility and focus retention during actual recording, microphone quality and model accuracy. |
+
+The saved-adapter test failed before an explicit ID check was added and passed
+afterwards. No real audio was recorded or text injected into user applications.
+Follow the [device checklist](08-tests.md#desktop-adapter-regression-checks)
+before merging into development.

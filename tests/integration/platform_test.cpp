@@ -1,0 +1,120 @@
+#include "fakes/desktop.h"
+#include "ui/window.h"
+#include <QApplication>
+#include <QPushButton>
+#include <QTemporaryDir>
+#include <QTextEdit>
+
+#define CHECK(condition)                                                                                     \
+    do {                                                                                                     \
+        if (!(condition)) {                                                                                  \
+            qCritical("Failed at line %d: %s", __LINE__, #condition);                                        \
+            return 1;                                                                                        \
+        }                                                                                                    \
+    } while (false)
+
+int main(int argc, char **argv) {
+    QTemporaryDir root;
+    CHECK(root.isValid());
+    qputenv("XDG_CONFIG_HOME", root.path().toUtf8());
+    qputenv("XDG_DATA_HOME", root.path().toUtf8());
+    qputenv("QT_QPA_PLATFORM", "offscreen");
+    QApplication app(argc, argv);
+    app.setApplicationName("PushToDictatePlatformTest");
+
+    ptd::Settings settings;
+    auto output = settings.group("output");
+    output["adapter"] = "unavailable-adapter";
+    output["mode"] = "automatic";
+    CHECK(settings.replace("output", output));
+    {
+        ptd::test::Desktop missing;
+        ptd::Window fallback(missing, true);
+        auto *test = fallback.findChild<QPushButton *>("prepareOutputTest");
+        CHECK(test && !test->isEnabled());
+        CHECK(QMetaObject::invokeMethod(&fallback, "queuePreview", Q_ARG(QString, QString("fixture"))));
+        emit missing.trigger().confirmReleased();
+        CHECK(!missing.copies && !missing.paste.requests && !missing.direct.requests);
+        CHECK(ptd::Settings().group("output") == output);
+    }
+    output["adapter"] = "portal";
+    output["mode"] = "preview";
+    CHECK(settings.replace("output", output));
+    ptd::test::Desktop desktop;
+    ptd::Window window(desktop, true);
+    auto *prepare = window.findChild<QPushButton *>("prepareOutputTest");
+    auto *enable = window.findChild<QPushButton *>("enableAutomatic");
+    auto *direct = window.findChild<QPushButton *>("grantDirect");
+    auto *preview = window.findChild<QTextEdit *>("pendingText");
+    CHECK(prepare && enable && direct && preview);
+    auto &key = desktop.trigger();
+    CHECK(prepare->isEnabled() && !enable->isEnabled());
+    prepare->click();
+    emit key.pressed();
+    ++desktop.guard.generation;
+    emit key.pressed(); // Auto-repeat must not replace the target captured on the first press.
+    emit key.released();
+    CHECK(!enable->isEnabled() && !desktop.paste.requests && !desktop.copies);
+    prepare->click();
+    emit key.pressed();
+    desktop.changeDuringCopy = true;
+    emit key.released();
+    CHECK(!enable->isEnabled() && !desktop.paste.requests && desktop.copies == 1);
+    desktop.changeDuringCopy = false;
+    desktop.guard.kind = ptd::FocusKind::Protected;
+    prepare->click();
+    emit key.pressed();
+    emit key.released();
+    CHECK(!desktop.paste.requests && desktop.copies == 1 && !enable->isEnabled());
+    desktop.guard.kind = ptd::FocusKind::Editable;
+    prepare->click();
+    emit key.pressed();
+    emit key.lost();
+    emit key.released();
+    CHECK(!desktop.paste.requests && !enable->isEnabled());
+    prepare->click();
+    emit key.pressed();
+    emit key.released();
+    emit key.released();
+    CHECK(desktop.paste.requests == 1 && enable->isEnabled());
+    CHECK(ptd::Settings().group("output").value("mode") == "preview");
+    enable->click();
+    CHECK(ptd::Settings().group("output").value("mode") == "automatic");
+    direct->click();
+    CHECK(!enable->isEnabled() && prepare->isEnabled());
+    CHECK(ptd::Settings().group("output").value("mode") == "preview");
+    CHECK(ptd::Settings().group("output").value("adapter") == desktop.direct.id());
+    prepare->click();
+    emit key.pressed();
+    desktop.direct.result = ptd::CommitResult::Rejected;
+    emit key.released();
+    CHECK(desktop.direct.requests == 1 && desktop.paste.requests == 1 && !enable->isEnabled());
+    prepare->click();
+    emit key.pressed();
+    desktop.direct.close();
+    emit key.released();
+    CHECK(!enable->isEnabled() && desktop.direct.requests == 1);
+    direct->click();
+    CHECK(QMetaObject::invokeMethod(&window, "queuePreview", Q_ARG(QString, QString("fixture"))));
+    desktop.direct.result = ptd::CommitResult::Protected;
+    emit key.confirmReleased();
+    CHECK(preview->toPlainText().isEmpty() && desktop.direct.requests == 2);
+    CHECK(QMetaObject::invokeMethod(&window, "queuePreview", Q_ARG(QString, QString("fixture"))));
+    prepare->click();
+    emit key.pressed();
+    emit desktop.session().locked();
+    emit key.released();
+    CHECK(preview->toPlainText().isEmpty() && !prepare->isEnabled() && !enable->isEnabled());
+    CHECK(desktop.direct.requests == 2 && desktop.paste.requests == 1 && !desktop.direct.authorized());
+    ptd::test::Desktop offline;
+    offline.keys.close();
+    offline.paste.close();
+    ptd::Window unavailable(offline, true);
+    auto *blocked = unavailable.findChild<QPushButton *>("prepareOutputTest");
+    CHECK(blocked && !blocked->isEnabled());
+    CHECK(QMetaObject::invokeMethod(&unavailable, "queuePreview", Q_ARG(QString, QString("fixture"))));
+    auto *pending = unavailable.findChild<QTextEdit *>("pendingText");
+    CHECK(pending && pending->toPlainText() == "fixture");
+    CHECK(!offline.copies && !offline.direct.requests && !offline.paste.requests);
+    return 0;
+}

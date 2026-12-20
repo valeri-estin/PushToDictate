@@ -52,3 +52,9 @@ uninstall-fcitx5:
 # Remove only this project's installed binary and desktop entry.
 uninstall:
     rm -f "$HOME/.local/bin/pushtodictate" "$HOME/.local/share/applications/dev.estin.PushToDictate.desktop"
+
+# Build the shared UI with test services and no native desktop integration.
+platform-test:
+    cmake -S . -B build-platform -G Ninja -DPTD_PLATFORM_TEST_ONLY=ON -DBUILD_TESTING=ON
+    cmake --build build-platform --parallel 2 --target platform_test
+    ctest --test-dir build-platform --output-on-failure -L platform --no-tests=error

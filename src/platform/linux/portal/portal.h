@@ -1,39 +1,33 @@
 #pragma once
+#include "platform/interfaces/desktop.h"
 #include <QDBusMessage>
 #include <QDBusObjectPath>
 #include <QObject>
 #include <QVariantMap>
 #include <optional>
 namespace ptd {
-class Portal : public QObject {
+class Portal final : public ITrigger {
     Q_OBJECT
   public:
     explicit Portal(QObject *parent = nullptr);
     ~Portal() override;
-    bool available() const;
-    bool bound() const {
+    bool available() const override;
+    bool bound() const override {
         return live_ && !dictation_.isEmpty();
     }
-    bool pending() const {
+    bool pending() const override {
         return requestKind_ != RequestKind::None || closing_;
     }
-    QString dictationShortcut() const {
+    QString dictationShortcut() const override {
         return dictation_;
     }
-    QString confirmationShortcut() const {
+    QString confirmationShortcut() const override {
         return confirmation_;
     }
-    void bind();    // Open the desktop's own shortcut configuration.
-    void restore(); // Attach to existing assignments without opening configuration.
-    void close();
+    void bind() override;    // Open the desktop's own shortcut configuration.
+    void restore() override; // Attach to existing assignments without opening configuration.
+    void close() override;
   signals:
-    void pressed();
-    void released();
-    void confirmReleased();
-    void lost();
-    void assignmentsChanged(QString dictation, QString confirmation);
-    void connectionChanged();
-    void status(QString text);
     void locked();
   private slots:
     void response(uint code, const QVariantMap &results, const QDBusMessage &message);

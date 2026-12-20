@@ -1,5 +1,5 @@
 #include "fcitx_output.h"
-#include "fcitx/protocol.h"
+#include "protocol.h"
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusMessage>

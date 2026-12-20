@@ -39,7 +39,7 @@ bool kdeSession() {
     return qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(':').contains("KDE", Qt::CaseInsensitive);
 }
 } // namespace
-Portal::Portal(QObject *parent) : QObject(parent) {
+Portal::Portal(QObject *parent) : ITrigger(parent) {
     qDBusRegisterMetaType<Shortcut>();
     qDBusRegisterMetaType<QList<Shortcut>>();
     auto bus = QDBusConnection::sessionBus();

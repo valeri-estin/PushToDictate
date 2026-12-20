@@ -83,3 +83,18 @@ In **General**, enable **Start at login**, **Start in background at login**, and
 ## Launch from the KDE application menu
 
 Run `just install-launcher` once after building the application. This installs a per-user desktop entry with an absolute path to the project's current `build/pushtodictate` executable. Open **PushToDictate** from the KDE application menu or search for it in KRunner. You can pin the launcher to the taskbar or favorites. Subsequent builds are available through the same launcher; `just uninstall-launcher` removes the managed menu entry. The separate `just install` workflow remains available for an installed executable.
+
+## Desktop compatibility
+
+Debian 13 with KDE Plasma 6 on Wayland remains the native target. Existing
+settings, keyboard bindings, output confirmations and the Fcitx5 protocol keep
+their previous format. If the selected adapter is unknown, automatic output
+stays in preview until you explicitly select and test a supported adapter.
+
+Run `just platform-test` to build the shared Qt window and test it offscreen
+with simulated desktop services in `build-platform/`. It requires the common
+Qt, compiler, libsamplerate, CMake, Ninja, pkg-config and whisper.cpp prerequisites.
+It skips the Linux backend, packaging and native service tests. The native
+`just check` also runs the shared test. Windows, macOS and additional Linux
+desktop environments still need native integration and device validation.
+See the [adapter guide](docs/decisions/0002-platform-services.md).

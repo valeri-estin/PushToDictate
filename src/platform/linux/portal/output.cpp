@@ -14,7 +14,7 @@ QString token() {
     return "ptd_" + QUuid::createUuid().toString(QUuid::Id128);
 }
 } // namespace
-OutputPortal::OutputPortal(QObject *parent) : QObject(parent) {
+OutputPortal::OutputPortal(QObject *parent) : IPasteOutput(parent) {
     auto bus = QDBusConnection::sessionBus();
     bus.connect(service, QString(), "org.freedesktop.portal.Request", "Response", this,
                 SLOT(response(uint, QVariantMap, QDBusMessage)));
