@@ -65,3 +65,17 @@ No transcript, field contents or audio enter the report. The optional module
 recipes remain explicit administrative operations with restricted system paths.
 No new elevated process, installer, permission grant or automatic download is
 part of detection. Real GNOME lock and application focus behavior remain open.
+
+## Linux CI
+
+The workflow requires public repository visibility and uses only standard
+GitHub-hosted Linux runners under the [GitHub Actions free usage rules](https://docs.github.com/en/billing/concepts/product-billing/github-actions).
+Private or missing visibility skips the matrix. Each job has a 30-minute
+timeout. No artifacts, remote caches, paid runners or secrets are configured.
+This guard applies to this workflow only.
+
+Checkout is pinned with read-only contents access and no persisted credentials.
+Only tracked files enter the build context. Distribution package installation
+runs as container root. Compilation and tests run as an unprivileged user
+without Linux capabilities, host mounts or desktop devices. Images and package
+repositories change over time, so inspect package updates when a job regresses.

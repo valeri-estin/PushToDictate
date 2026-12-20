@@ -67,3 +67,27 @@ Use a disposable protected field and lock the session during a separate test.
 Test Kate with the portal and Brave and Codex with Fcitx5 only after explicit
 approval for each adapter change. Restore the original selection and confirm
 the test again. Check startup and tray recovery on the next login.
+
+## Linux CI
+
+The [workflow](../.github/workflows/linux-ci.yml) runs on pushes to
+`codex/**`, `development` and `production`, and on pull requests targeting
+either long-lived branch. Manual dispatch becomes available once the workflow
+is on the default branch. Each job builds a separate x86-64 container using
+the distribution's own packages. Debian 13, Ubuntu 26.04 and Fedora 44 use
+release tags. Arch Linux and openSUSE Tumbleweed follow rolling releases.
+
+Each job runs `just core-test` and `just check`. Missing headless tests or
+missing AT-SPI or LayerShellQt support fail the job. A green run verifies
+compilation and headless behavior on a shared Ubuntu kernel. Live Wayland
+shortcuts, microphone capture, overlay placement and insertion into desktop
+applications still require the device tests above.
+
+To reproduce a committed revision with Docker, change the image argument
+to any matrix entry as needed.
+
+```bash
+git archive HEAD | docker build --build-arg DISTRO=debian:13-slim \
+  --file tools/ci/Dockerfile --tag pushtodictate-ci -
+docker run --rm --cap-drop=ALL --security-opt=no-new-privileges pushtodictate-ci
+```

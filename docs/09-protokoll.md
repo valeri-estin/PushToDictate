@@ -199,3 +199,15 @@ before merging into development.
   v1, RemoteDesktop v2 with keyboard support, enabled AT-SPI and running Fcitx5
   and add-on services. No user microphone capture, binding or insertion was
   performed. Other distributions still require live checks in the Linux matrix.
+
+## Linux CI container verification
+
+- Local Docker runs passed core checks and all ten headless tests per image
+  on Debian 13, Ubuntu 26.04, Fedora 44, Arch Linux and openSUSE Tumbleweed.
+  All five registered the expected tests and compiled AT-SPI and LayerShellQt.
+- The initial numeric UID lacked a user record, preventing D-Bus startup.
+  Added the same container-only account to the running test containers and
+  Dockerfile. Verified a fresh Debian image from a Git archive starts a
+  private session bus as UID 10001 with all capabilities dropped.
+- Shell syntax and actionlint passed. The container runs do not establish
+  hardware or live Wayland compatibility.

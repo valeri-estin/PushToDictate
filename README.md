@@ -46,6 +46,7 @@ The application needs only ordinary user permissions. Portal dialogs may request
 
 - [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
 - [Product specification](docs/README.md)
+- [Linux CI and local container checks](docs/08-tests.md#linux-ci)
 - [Test protocol](docs/09-protokoll.md)
 - [Security and limitations](docs/security.md)
 - [Architecture decisions](docs/decisions/0001-desktop-integration.md)

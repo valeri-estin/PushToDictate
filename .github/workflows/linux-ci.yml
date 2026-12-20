@@ -1,0 +1,51 @@
+name: Linux CI
+
+on:
+  push:
+    branches: [development, production, 'codex/**']
+  pull_request:
+    branches: [development, production]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    # Never consume private-repository minutes, even after a visibility change.
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    name: Linux / ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Debian 13
+            image: debian:13-slim
+          - name: Ubuntu 26.04
+            image: ubuntu:26.04
+          - name: Fedora 44
+            image: fedora:44
+          - name: Arch Linux
+            image: archlinux:base
+          - name: openSUSE Tumbleweed
+            image: opensuse/tumbleweed:latest
+    steps:
+      - name: Check out the tested revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install distribution packages in an isolated image
+        shell: bash
+        env:
+          DISTRO: ${{ matrix.image }}
+        run: |
+          git archive HEAD | docker build --build-arg "DISTRO=$DISTRO" \
+            --file tools/ci/Dockerfile --tag pushtodictate-ci -
+      - name: Build and run headless tests
+        run: docker run --rm --cap-drop=ALL --security-opt=no-new-privileges pushtodictate-ci
