@@ -1,3 +1,4 @@
+#include "edit.h"
 #include "hold.h"
 #include "platform/common/factory.h"
 #include <QAbstractNativeEventFilter>
@@ -105,7 +106,7 @@ class Shortcut final : public ITrigger, public QAbstractNativeEventFilter {
     }
 };
 
-// Until UI Automation can verify an editable, unchanged target, output is manual only.
+// Windows never falls back to simulated clipboard paste.
 class Paste final : public IPasteOutput {
   public:
     QString id() const override {
@@ -120,27 +121,6 @@ class Paste final : public IPasteOutput {
         return false;
     }
 };
-class Direct final : public IDirectOutput {
-  public:
-    QString id() const override {
-        return "windows-direct";
-    }
-    bool authorized() const override {
-        return false;
-    }
-    bool authorize() override {
-        return false;
-    }
-    void close() override {}
-    DirectTarget acquire() const override {
-        return {};
-    }
-    CommitResult commit(const DirectTarget &, const QString &) const override {
-        return CommitResult::Rejected;
-    }
-    void cancel(const DirectTarget &) const override {}
-};
-
 class Desktop final : public IPlatformServices,
                       public IFocusGuard,
                       public IClipboard,
@@ -149,7 +129,8 @@ class Desktop final : public IPlatformServices,
     ISessionMonitor session_;
     Shortcut shortcut_{session_};
     Paste paste_;
-    Direct direct_;
+    windows::NativeEdit edit_{shortcut_.available()};
+    windows::DirectOutput direct_{edit_};
     PlatformLabels labels_;
 
   public:
@@ -162,9 +143,25 @@ class Desktop final : public IPlatformServices,
                 : QObject::tr("Sitzungsüberwachung nicht verfügbar. Verwende die Diktattaste im Fenster.");
         labels_.boundAction = QObject::tr("Globale Taste entfernen");
         labels_.overlayHint = QObject::tr("Das Aufnahme-Overlay ist unter Windows noch nicht verfügbar.");
-        labels_.outputHint = QObject::tr("Windows zeigt Diktate zur Vorschau an. Kopiere den Text manuell.");
-        labels_.directUnavailable = labels_.outputHint;
-        labels_.grantDirect = QObject::tr("Direkte Ausgabe nicht verfügbar");
+        labels_.outputHint = QObject::tr("Direkte Ausgabe nur in unterstützte Windows-Textfelder. Bei "
+                                         "Fokuswechsel bleibt der Text in der Vorschau.");
+        labels_.grantDirect = QObject::tr("Direkte Windows-Ausgabe freigeben");
+        labels_.directUnavailable =
+            QObject::tr("Windows-Fokusprüfung nicht verfügbar. Text bleibt in der Vorschau.");
+        labels_.directSetup =
+            QObject::tr("Fokusüberwachung konnte nicht gestartet werden. Verwende die Vorschau.");
+        labels_.directReady = QObject::tr("Windows-Ausgabe bereit. Bereite den Einfügetest vor.");
+        labels_.directConnected = QObject::tr(" · Windows-Ausgabe bereit");
+        labels_.directDisconnected = QObject::tr(" · Windows-Ausgabe gesperrt");
+        labels_.protectedRecording = QObject::tr("Geschütztes Eingabefeld. Aufnahme verworfen.");
+        labels_.directDenied = QObject::tr("Windows-Ausgabe nicht freigegeben. Text bleibt in der Vorschau.");
+        labels_.directNoTarget =
+            QObject::tr("Kein unterstütztes Windows-Textfeld erkannt. Text bleibt in der Vorschau.");
+        labels_.directProtected = QObject::tr("Geschütztes Eingabefeld. Ergebnis verworfen.");
+        labels_.directUnconfirmed =
+            QObject::tr("Fokus geändert oder Ausgabe unbestätigt. Prüfe das Feld vor einer Wiederholung.");
+        labels_.directActive = QObject::tr("Windows · direkte Ausgabe bereit");
+        labels_.directInactive = QObject::tr("Windows · direkte Ausgabe gesperrt");
         labels_.privacy =
             QObject::tr("Manuell kopierter Text kann im Windows-Zwischenablageverlauf bleiben.");
         labels_.diagnostics = QObject::tr("Sitzung: %1\nQt: %2\nGlobale Taste: %3\nGlobale Bindung: "
@@ -197,6 +194,7 @@ class Desktop final : public IPlatformServices,
     PlatformCapabilities support() const override {
         PlatformCapabilities caps;
         caps.shortcuts = {shortcut_.available(), shortcut_.available(), shortcut_.bound()};
+        caps.direct = {shortcut_.available(), shortcut_.available(), direct_.authorized()};
         return caps;
     }
     QFuture<PlatformCapabilities> inspect() const override {
@@ -211,7 +209,7 @@ class Desktop final : public IPlatformServices,
         return labels_;
     }
     AccessibilityStatus accessibility() const override {
-        return AccessibilityStatus::Unavailable;
+        return shortcut_.available() ? AccessibilityStatus::Enabled : AccessibilityStatus::Unavailable;
     }
     bool enableAccessibility() override {
         return false;
@@ -220,12 +218,15 @@ class Desktop final : public IPlatformServices,
         return false;
     }
     FocusSnapshot snapshot() const override {
-        return {};
+        const auto field = edit_.focused();
+        return {field.kind, field.generation};
     }
     bool unchanged(const FocusSnapshot &) const override {
         return false;
     }
-    void invalidate() override {}
+    void invalidate() override {
+        direct_.close();
+    }
     void copy(const QString &text) override {
         QApplication::clipboard()->setText(text);
     }

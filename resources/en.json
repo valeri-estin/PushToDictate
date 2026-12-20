@@ -314,9 +314,19 @@
   "Sitzungsüberwachung nicht verfügbar. Verwende die Diktattaste im Fenster.": "Session monitoring is unavailable. Use the dictation button in the window.",
   "Globale Taste entfernen": "Remove global shortcut",
   "Das Aufnahme-Overlay ist unter Windows noch nicht verfügbar.": "The recording overlay is not yet available on Windows.",
-  "Windows zeigt Diktate zur Vorschau an. Kopiere den Text manuell.": "Windows shows dictation in preview. Copy the text manually.",
-  "Direkte Ausgabe nicht verfügbar": "Direct output unavailable",
   "Manuell kopierter Text kann im Windows-Zwischenablageverlauf bleiben.": "Manually copied text may remain in Windows clipboard history.",
   "Sitzung: %1\nQt: %2\nGlobale Taste: %3\nGlobale Bindung: %4\nAusgabe: %5\nBackend: CPU\nModell: %6": "Session: %1\nQt: %2\nGlobal shortcut: %3\nBinding: %4\nOutput: %5\nBackend: CPU\nModel: %6",
-  "Autostart ist unter Windows noch nicht verfügbar.": "Autostart is not yet available on Windows."
+  "Autostart ist unter Windows noch nicht verfügbar.": "Autostart is not yet available on Windows.",
+  "Direkte Ausgabe nur in unterstützte Windows-Textfelder. Bei Fokuswechsel bleibt der Text in der Vorschau.": "Direct output works only in supported Windows text fields. A focus change keeps text in preview.",
+  "Direkte Windows-Ausgabe freigeben": "Allow Windows direct output",
+  "Windows-Fokusprüfung nicht verfügbar. Text bleibt in der Vorschau.": "Windows focus checks unavailable. Text stays in preview.",
+  "Fokusüberwachung konnte nicht gestartet werden. Verwende die Vorschau.": "Focus monitoring could not start. Use preview.",
+  "Windows-Ausgabe bereit. Bereite den Einfügetest vor.": "Windows output ready. Prepare the paste test.",
+  " · Windows-Ausgabe bereit": " · Windows output ready",
+  " · Windows-Ausgabe gesperrt": " · Windows output locked",
+  "Windows-Ausgabe nicht freigegeben. Text bleibt in der Vorschau.": "Windows output not authorized. Text stays in preview.",
+  "Kein unterstütztes Windows-Textfeld erkannt. Text bleibt in der Vorschau.": "No supported Windows text field detected. Text stays in preview.",
+  "Fokus geändert oder Ausgabe unbestätigt. Prüfe das Feld vor einer Wiederholung.": "Focus changed or output unconfirmed. Check the field before retrying.",
+  "Windows · direkte Ausgabe bereit": "Windows · direct output ready",
+  "Windows · direkte Ausgabe gesperrt": "Windows · direct output locked"
 }

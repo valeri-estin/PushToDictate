@@ -67,5 +67,10 @@ RegisterHotKey belong to a hidden native window on the GUI thread.
 The trigger checks key state only for its registered combination and polls
 F9 only during a hold. Lock or disconnect cancels the hold without committing
 a release. Without session notifications the global shortcut is unavailable.
-Use the shared preview and explicit copy until a verified editable target
-and protection checks exist. Reject both automatic routes in the adapter.
+Use a separate opt-in direct adapter for eligible native Unicode edit fields.
+Check Win32 identity, editability and masking plus UI Automation password
+metadata at acquisition and commit. Foreground and focus events invalidate
+outstanding targets, even on a return to the original field. Send one
+EM_REPLACESEL to the verified handle. Never send global keystrokes or copy
+automatically. Unsupported providers use preview. Revoke the adapter to
+disable monitoring and automatic output without changing other settings.

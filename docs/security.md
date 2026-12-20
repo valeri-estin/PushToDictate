@@ -83,9 +83,22 @@ repositories change over time, so inspect package updates when a job regresses.
 ## Windows preview and CI
 
 The native adapter has no keyboard hook, input injection, elevated service
-or automatic clipboard write. It handles only the registered shortcut and
-session messages for its own hidden window. Offscreen tests cover rejection
-of output requests and preview clearing on the lock signal. Verify actual
+or automatic clipboard write. Opt-in WinEvent hooks count focus and foreground changes without
+reading content. A one-use ticket binds the original foreground window,
+control, process, thread and focus generation. Only explicitly unmasked,
+enabled native Unicode edit controls with a matching focused UI Automation
+element and explicit negative IsPassword qualify. Timeouts, unsupported
+metadata, disabled controls and stale tickets cannot trigger a fallback.
+Session lock, pause and revocation invalidate tickets and stop monitoring.
+
+UI Automation runs in a separate COM apartment with a 400 ms caller limit
+and one outstanding probe. A delayed response has no access to dictation.
+Native messages use 150 ms timeouts. A timeout does not prove non-delivery.
+Windows has no atomic check-and-insert operation across processes. A control
+could change state between the final check and delivery, and dishonest
+providers cannot be trusted. The message addresses the original handle
+instead of whichever window happens to have focus. No retries occur.
+Offscreen tests cover rejected output and lock-signal cleanup. Verify actual
 session delivery, microphone permissions and inherited profile ACLs on
 Windows before release. Unix permission flags cannot establish Windows ACLs.
 

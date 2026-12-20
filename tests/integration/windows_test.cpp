@@ -1,4 +1,5 @@
 #include "platform/common/factory.h"
+#include "platform/windows/edit.h"
 #include "ui/window.h"
 #include <QApplication>
 #include <QPushButton>
@@ -16,6 +17,27 @@
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setApplicationName("PTD-Windows-Test-" + QUuid::createUuid().toString(QUuid::Id128));
+    // Use real, hidden Win32 controls. Never type into the runner's desktop.
+    HWND field = CreateWindowExW(0, L"EDIT", L"ab", WS_POPUP | ES_AUTOHSCROLL, 0, 0, 100, 30, nullptr,
+                                 nullptr, GetModuleHandleW(nullptr), nullptr);
+    CHECK(field && ptd::windows::nativeKind(field) == ptd::FocusKind::Editable);
+    SendMessageW(field, EM_SETSEL, 1, 1);
+    const auto current = [] { return true; };
+    CHECK(!ptd::windows::insertNative(field, "blocked", [] { return false; }));
+    CHECK(ptd::windows::insertNative(field, "Grüße", current));
+    wchar_t result[32]{};
+    GetWindowTextW(field, result, 32);
+    CHECK(QString::fromWCharArray(result) == "aGrüßeb");
+    SendMessageW(field, EM_SETPASSWORDCHAR, L'*', 0);
+    CHECK(ptd::windows::nativeKind(field) == ptd::FocusKind::Protected);
+    CHECK(!ptd::windows::insertNative(field, "blocked", current));
+    SendMessageW(field, EM_SETPASSWORDCHAR, 0, 0);
+    SendMessageW(field, EM_SETREADONLY, TRUE, 0);
+    CHECK(!ptd::windows::insertNative(field, "blocked", current));
+    GetWindowTextW(field, result, 32);
+    CHECK(QString::fromWCharArray(result) == "aGrüßeb");
+    DestroyWindow(field);
+    CHECK(!ptd::windows::insertNative(field, "blocked", current));
     auto desktop = ptd::PlatformFactory::create();
     const auto report = desktop->inspect().result();
     CHECK(!report.paste.supported && !report.direct.supported && !report.notes.isEmpty());

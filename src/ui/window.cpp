@@ -879,7 +879,8 @@ void Window::setupUi() {
     outputMode_ = new QComboBox;
     outputMode_->addItem(tr("Vorschau"), "preview");
     if (support_.paste.supported || support_.direct.supported) {
-        outputMode_->addItem(tr("Nur kopieren"), "clipboard");
+        if (support_.paste.supported)
+            outputMode_->addItem(tr("Nur kopieren"), "clipboard");
         outputMode_->addItem(tr("Automatisch einfügen"), "automatic");
     }
     row(output, tr("Ausgabemodus"))->addWidget(outputMode_);
@@ -994,6 +995,7 @@ void Window::setupUi() {
         }
     });
     auto *testOutput = button(tr("Unicode-Testtext kopieren"));
+    testOutput->setVisible(support_.paste.supported);
     output->addWidget(testOutput);
     connect(testOutput, &QPushButton::clicked, this, [this] {
         if (platform_.clipboard().copyForOutput(tr("Diktattest – Grüße aus Köln")))

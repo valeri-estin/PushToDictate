@@ -25,14 +25,35 @@ uses DLLs from MSYS2 UCRT64. A standalone installer is still pending.
    and manually copy the preview. Windows clipboard history may retain copies.
    After session lock or disconnect, re-enable the shortcut.
 
-There is no automatic external insertion, editable-field detection, overlay
-or login startup on Windows yet. Avoid dictating sensitive material in
-protected fields. This build cannot identify them.
+## Optional automatic output
+
+1. Under **Text output**, select **Allow Windows direct output**.
+2. Select **Prepare paste test** and focus an empty, disposable native
+   Windows text field within 30 seconds. Hold Ctrl+Alt+F9 briefly and
+   release F9. The test uses fixed Unicode text without a microphone.
+3. Check that the text appeared exactly once without Enter. Only then
+   select **Test passed · Enable automatic paste**. The app restores this
+   choice on restart. Use **Revoke permission** to return to preview.
+4. Keep the same field focused throughout recording and transcription.
+   Insertion replaces the current selection or inserts at the caret.
+   Check the destination manually after an ambiguous timeout. Never retry
+   automatically. After a session lock, reauthorize the output if needed.
+
+Only eligible Unicode Edit and RichEdit fields with matching Windows UI
+Automation metadata qualify. Password fields are blocked. Unsupported or
+uncertain targets, including most browser and Electron controls, remain in
+preview. No simulated Ctrl+V or automatic clipboard copy occurs. Do not rely
+on field detection to protect secrets in unrecognized custom controls.
+Overlay and login startup remain unavailable.
 
 ## Verification and rollback
 
-CI exercises the real adapter offscreen and checks that automatic output
-is rejected. On a real Windows desktop verify microphone permissions,
+CI exercises the offscreen adapter, a hidden native edit control and the
+single-use output policy. On a real Windows desktop use only synthetic text.
+Verify two fields in one window, two windows, leaving and returning to the
+same field, a password field, a read-only field, a closed target and session
+lock during transcription. Check that the clipboard stays unchanged.
+On a real Windows desktop verify microphone permissions,
 shortcut conflicts and release, pause, lock during recording, resume,
 manual Unicode copy, second launch, tray behavior and model paths containing
 non-ASCII characters. Record device results before claiming support.

@@ -41,7 +41,7 @@ P2 umfasst Schema 2 und Auswahlvalidierung. P3 umfasst S3 mit Testadapter und ec
 ## Windows development
 
 The initial x64 adapter targets manual preview and a fixed opt-in shortcut.
-Follow [Windows verification](windows.md) for live checks. Next implement
-read-only UI Automation focus tracking with protected-field rejection and
-generation invalidation before considering paste. Custom bindings, overlay,
+Follow [Windows verification](windows.md) for live checks. Validate guarded direct output in native
+Edit and RichEdit fields. Evaluate custom controls separately, retaining
+preview unless a specific safe insertion mechanism is available. Custom bindings, overlay,
 autostart and distribution packaging remain separate work.

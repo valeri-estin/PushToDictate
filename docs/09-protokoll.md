@@ -223,3 +223,14 @@ before merging into development.
 - Physical key registration, WTS delivery, microphone, system tray and model
   paths on a live Windows desktop remain unverified. No automatic paste,
   protected-field recognition or installable Windows package is claimed.
+
+## Windows guarded direct output
+
+- The new policy test initially lacked an implementation. Debian now passes
+  all 12 headless tests, including mismatched target identity, focus generation
+  changes, a newly protected field, stale or revoked tickets and replay.
+- Windows CI adds hidden native edit checks for Unicode at the caret, denied
+  final validation, password masking, read-only state and a destroyed control.
+  No external user window receives test input. See the commit checks for results.
+- Real cross-process focus events, UI Automation providers, selection handling
+  and live password-field behavior still require the Windows device matrix.
