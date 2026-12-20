@@ -66,10 +66,10 @@ bool Portal::available() const {
     QDBusInterface api(service, object, iface);
     return api.isValid() && api.property("version").toUInt() > 0;
 }
-void Portal::bind() {
+void Portal::bind(const QString &, const SaveShortcut &) {
     open(true);
 }
-void Portal::restore() {
+void Portal::restore(const QString &) {
     open(false);
 }
 void Portal::open(bool configure) {

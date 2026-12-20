@@ -243,15 +243,8 @@ Window::Window(IPlatformServices &platform, bool headless, QWidget *parent)
     connect(&trigger_, &ITrigger::connectionChanged, this, &Window::refreshTrigger);
     connect(&trigger_, &ITrigger::assignmentsChanged, this,
             [this](const QString &dictation, const QString &) {
-                auto trigger = settings_.group("trigger");
-                const auto kind = dictation.isEmpty() ? QString("unbound") : QString("keyboard");
-                if (trigger.value("shortcut").toString() != dictation ||
-                    trigger.value("kind").toString() != kind) {
-                    trigger["shortcut"] = dictation;
-                    trigger["kind"] = kind;
-                    if (!settings_.replace("trigger", trigger))
-                        notify(settings_.error());
-                }
+                if (!saveShortcut(dictation))
+                    notify(settings_.error());
                 refreshTrigger();
             });
     shortcutTestDeadline_.setSingleShot(true);
@@ -333,7 +326,7 @@ Window::Window(IPlatformServices &platform, bool headless, QWidget *parent)
     if (!id.isEmpty())
         activateModel(id);
     if (!headless_ && settings_.group("trigger").value("kind").toString() == "keyboard")
-        trigger_.restore();
+        trigger_.restore(settings_.group("trigger").value("shortcut").toString());
     if (!headless_) {
         const auto mode = settings_.group("output").value("mode").toString();
         if (mode == "automatic") {
@@ -407,7 +400,7 @@ void Window::setupUi() {
         QWidget {font-size:14px;color:#242337;} QDialog, QMessageBox, QMenu {background:#fafafd;color:#242337;} QToolTip {background:white;color:#242337;border:1px solid #e6e5ed;} QAbstractItemView {background:white;color:#242337;selection-background-color:#6546da;selection-color:white;} QHeaderView::section {background:#f1eefc;color:#242337;border:1px solid #e6e5ed;padding:6px;} QWidget#page {background:#fafafd;} QMainWindow, QStackedWidget {background:#fafafd;}
         QFrame#sidebar {background:white;border-right:1px solid #e6e5ed;} QLabel#brand {font-size:22px;font-weight:700;color:#6546da;} QLabel#title {font-size:28px;font-weight:700;} QLabel#heading {font-size:17px;font-weight:650;} QLabel#muted {color:#717184;font-size:13px;} QLabel#status {background:#e2f6ec;color:#147956;border-radius:12px;padding:6px 12px;} QLabel#notice {background:#efebfd;color:#58459a;padding:10px;border-radius:8px;}
         QFrame#card {background:white;border:1px solid #e6e5ed;border-radius:15px;} QFrame#hero {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #211b44,stop:0.65 #39265e,stop:1 #643bc2);border-radius:18px;} QLabel#clock {color:white;font-size:30px;font-weight:600;} QLabel#heroHint {color:#d8d1f6;}
-        QPushButton,QComboBox,QSpinBox,QLineEdit {background:white;border:1px solid #e6e5ed;border-radius:9px;padding:9px 13px;} QPushButton:hover {background:#f1eefc;color:#6546da;} QPushButton:checked {background:#eeeafd;color:#5939cc;font-weight:600;} QPushButton:focus,QComboBox:focus,QTextEdit:focus,QLineEdit:focus {border:2px solid #9777ff;} QPushButton:disabled {color:#9996a4;background:#f4f3f8;} QPushButton#primary {background:#6546da;color:white;font-weight:600;} QPushButton#hold {background:white;color:#392577;border-radius:22px;padding:12px 30px;font-weight:700;} QPushButton#hold:disabled {background:#eeeaf5;color:#8e83a8;}
+        QPushButton,QComboBox,QSpinBox,QLineEdit {background:white;border:1px solid #e6e5ed;border-radius:9px;padding:9px 13px;} QPushButton:hover {background:#f1eefc;color:#6546da;} QPushButton:checked {background:#eeeafd;color:#5939cc;font-weight:600;} QPushButton:focus,QComboBox:focus,QTextEdit:focus,QLineEdit:focus {border:2px solid #9777ff;} QPushButton:disabled {color:#9996a4;background:#f4f3f8;} QPushButton#primary,QPushButton#bindShortcut,QPushButton#saveShortcut {background:#6546da;color:white;font-weight:600;} QPushButton#hold {background:white;color:#392577;border-radius:22px;padding:12px 30px;font-weight:700;} QPushButton#hold:disabled {background:#eeeaf5;color:#8e83a8;}
         QPushButton#nav {text-align:left;border:0;padding:11px 14px;} QTextEdit,QListWidget {background:#f9f9fc;border:1px solid #e6e5ed;border-radius:9px;padding:8px;} QProgressBar {background:#f1eefc;color:#242337;border:1px solid #e6e5ed;border-radius:6px;text-align:center;} QProgressBar::chunk {background:#6546da;} QScrollArea {border:0;background:#fafafd;}
     )");
     auto *root = new QWidget;
@@ -786,13 +779,16 @@ void Window::setupUi() {
     triggerState_ = label(tr("Noch nicht festgelegt"));
     row(keys, tr("Aktuelle Diktattaste"), platform_.labels().shortcutLocation)->addWidget(triggerState_);
     bindShortcut_ = button(tr("Globale Taste festlegen"), "primary");
+    bindShortcut_->setObjectName("bindShortcut");
     keys->addWidget(bindShortcut_);
     connect(bindShortcut_, &QPushButton::clicked, this, [this] {
         if (busy_ || controller_.active() || controller_.state() == State::Paused) {
             notify(tr("Diktat zuerst beenden oder fortsetzen."));
             return;
         }
-        trigger_.bind();
+        trigger_.bind(settings_.group("trigger").value("shortcut").toString(),
+                      [this](const QString &sequence) { return saveShortcut(sequence); });
+        refreshTrigger();
     });
     testShortcut_ = button(tr("Taste testen (ohne Mikrofon)"));
     keys->addWidget(testShortcut_);
@@ -1203,6 +1199,15 @@ void Window::refresh() {
                     : tr("Vorschau"),
         activeModel_.isEmpty() ? tr("keines") : activeModel_.left(12)));
 }
+bool Window::saveShortcut(const QString &shortcut) {
+    auto trigger = settings_.group("trigger");
+    const auto kind = shortcut.isEmpty() ? QString("unbound") : QString("keyboard");
+    if (trigger.value("shortcut").toString() == shortcut && trigger.value("kind").toString() == kind)
+        return true;
+    trigger["shortcut"] = shortcut;
+    trigger["kind"] = kind;
+    return settings_.replace("trigger", trigger);
+}
 void Window::refreshTrigger() {
     if (!triggerState_ || !triggerLink_ || !bindShortcut_ || !testShortcut_)
         return;
@@ -1211,8 +1216,7 @@ void Window::refreshTrigger() {
     if (trigger_.bound()) {
         triggerState_->setText(trigger_.dictationShortcut());
         triggerLink_->setText(trigger_.dictationShortcut() + " ›");
-        bindShortcut_->setText(platform_.labels().boundAction.isEmpty() ? tr("Globale Taste ändern")
-                                                                        : platform_.labels().boundAction);
+        bindShortcut_->setText(tr("Globale Taste ändern"));
     } else {
         triggerState_->setText(trigger_.pending() ? tr("Verbindung wird eingerichtet …")
                                : stored.isEmpty() ? tr("Noch nicht festgelegt")
@@ -1421,7 +1425,7 @@ void Window::togglePause() {
     if (controller_.state() == State::Paused) {
         controller_.resume(ready_);
         if (!headless_ && settings_.group("trigger").value("kind").toString() == "keyboard")
-            trigger_.restore();
+            trigger_.restore(settings_.group("trigger").value("shortcut").toString());
         else
             notify(tr("Fortgesetzt. Globale Taste bei Bedarf erneut freigeben."));
         if (!headless_ && settings_.group("output").value("mode").toString() == "automatic") {

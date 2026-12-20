@@ -24,8 +24,9 @@ class Portal final : public ITrigger {
     QString confirmationShortcut() const override {
         return confirmation_;
     }
-    void bind() override;    // Open the desktop's own shortcut configuration.
-    void restore() override; // Attach to existing assignments without opening configuration.
+    // The portal owns assignment and persistence on Linux.
+    void bind(const QString &, const SaveShortcut &) override;
+    void restore(const QString &) override;
     void close() override;
   signals:
     void locked();

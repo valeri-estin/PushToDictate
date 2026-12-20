@@ -130,3 +130,19 @@ Once inserted, text is visible to the destination site. Never use global
 input or the clipboard as a fallback. The CI fixture uses a temporary
 profile, sandboxed local content and synthetic text. Its Electron runtime
 is SHA-256 pinned and confined to the ephemeral Windows runner.
+
+## Windows shortcut configuration
+
+Capture only a single chord in the visible editor. No keyboard hook,
+background recorder or elevated permission is used. Validate stored portable
+names and key types before registration. Ordinary unmodified text keys and
+Windows-key combinations are not eligible. Check the message ID, virtual key,
+modifiers and physical key state before starting a hold. Suppress Ctrl with
+right Alt to avoid treating AltGr as dictation. Ignore hotkeys during editing.
+Session lock, pause and exit cancel the hold and release the binding.
+
+The Windows job enables the temporary registration test with
+`PTD_CI_HOTKEY_TEST=1`. Two hidden test windows exercise conflicting keys,
+rollback and removal on the hosted runner. Ordinary local tests do not bind
+these keys. Physical keyboard layout, OS-reserved keys and system-wide
+effects on application shortcuts require manual verification.

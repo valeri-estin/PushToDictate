@@ -291,7 +291,7 @@ int main(int argc, char **argv) {
     QObject::connect(&portal, &ptd::ITrigger::released, [&] { ++released; });
     QObject::connect(&portal, &ptd::ITrigger::confirmReleased, [&] { ++confirmed; });
     QObject::connect(&portal, &ptd::ITrigger::lost, [&] { ++lost; });
-    portal.bind();
+    portal.bind({}, {});
     CHECK(until([&] { return !portal.pending(); }));
     CHECK(counts(initial, 1)); // First KDE registration reattaches once to its newly created component.
     CHECK(!portal.bound());    // KDE initially returns action names, but no assigned key.
@@ -308,10 +308,10 @@ int main(int argc, char **argv) {
     CHECK(until([&] { return confirmed == 1; }));
     // Pause/resume uses one persistent identity and does not display configuration again.
     portal.close();
-    portal.restore();
+    portal.restore("Ins");
     CHECK(until([&] { return portal.bound() && !portal.pending(); }));
     CHECK(counts(initial + 1, 1));
-    portal.bind();
+    portal.bind({}, {});
     CHECK(until([&] { return portal.bound() && !portal.pending(); }));
     CHECK(counts(initial + 2, 2));
     auto &output = platform->pasteOutput();

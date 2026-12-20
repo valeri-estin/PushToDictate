@@ -2,6 +2,7 @@
 #include "target.h"
 #include <QFuture>
 #include <QObject>
+#include <functional>
 #include <memory>
 
 namespace ptd {
@@ -14,8 +15,11 @@ class ITrigger : public QObject {
     virtual bool pending() const = 0;
     virtual QString dictationShortcut() const = 0;
     virtual QString confirmationShortcut() const = 0;
-    virtual void bind() = 0;
-    virtual void restore() = 0;
+    // Local shortcut editors save synchronously before releasing the old binding.
+    // Portal-managed bindings report their assignments asynchronously instead.
+    using SaveShortcut = std::function<bool(const QString &)>;
+    virtual void bind(const QString &stored, const SaveShortcut &save) = 0;
+    virtual void restore(const QString &stored) = 0;
     virtual void close() = 0;
   signals:
     void pressed();
@@ -118,7 +122,6 @@ struct PlatformLabels {
     QString directInactive;
     QString pasteActive;
     QString pasteInactive;
-    QString boundAction;
 };
 class IPlatformServices {
   public:

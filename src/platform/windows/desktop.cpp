@@ -1,6 +1,7 @@
 #include "edit.h"
 #include "hold.h"
 #include "platform/common/factory.h"
+#include "shortcut.h"
 #include <QAbstractNativeEventFilter>
 #include <QApplication>
 #include <QClipboard>
@@ -12,15 +13,23 @@
 namespace ptd {
 namespace {
 class Shortcut final : public ITrigger, public QAbstractNativeEventFilter {
-    static constexpr int hotkey = 1;
     ISessionMonitor &session_;
     QWidget receiver_;
     HWND hwnd_ = nullptr;
-    bool registered_ = false;
+    windows::Registration registration_;
+    windows::ShortcutDialog *editor_ = nullptr;
     windows::Hold hold_;
     QTimer poll_;
-    static bool down() {
-        return (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+    static bool down(UINT vk) {
+        return (GetAsyncKeyState(static_cast<int>(vk)) & 0x8000) != 0;
+    }
+    bool pressedNow() const {
+        const auto chord = registration_.chord();
+        // Windows reports AltGr as Ctrl+Right Alt on many international layouts.
+        if ((chord.mods & MOD_ALT) && down(VK_RMENU) && down(VK_CONTROL))
+            return false;
+        return down(chord.vk) && (!(chord.mods & MOD_CONTROL) || down(VK_CONTROL)) &&
+               (!(chord.mods & MOD_ALT) || down(VK_MENU)) && (!(chord.mods & MOD_SHIFT) || down(VK_SHIFT));
     }
     bool nativeEventFilter(const QByteArray &, void *message, qintptr *) override {
         const auto &event = *static_cast<MSG *>(message);
@@ -31,9 +40,7 @@ class Shortcut final : public ITrigger, public QAbstractNativeEventFilter {
              event.wParam == WTS_CONSOLE_DISCONNECT)) {
             close();
             emit session_.locked();
-        } else if (registered_ && event.message == WM_HOTKEY && event.wParam == hotkey &&
-                   hold_.press(down() && (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
-                               (GetAsyncKeyState(VK_MENU) & 0x8000))) {
+        } else if (!pending() && registration_.matches(event) && hold_.press(pressedNow())) {
             poll_.start();
             emit pressed();
         }
@@ -51,7 +58,7 @@ class Shortcut final : public ITrigger, public QAbstractNativeEventFilter {
         qApp->installNativeEventFilter(this);
         poll_.setInterval(20);
         connect(&poll_, &QTimer::timeout, this, [this] {
-            if (hold_.releaseIfUp(down())) {
+            if (hold_.releaseIfUp(down(registration_.chord().vk))) {
                 poll_.stop();
                 emit released();
             }
@@ -67,40 +74,46 @@ class Shortcut final : public ITrigger, public QAbstractNativeEventFilter {
         return hwnd_ != nullptr;
     }
     bool bound() const override {
-        return registered_;
+        return !registration_.name().isEmpty();
     }
     bool pending() const override {
-        return false;
+        return editor_ != nullptr;
     }
     QString dictationShortcut() const override {
-        return registered_ ? QStringLiteral("Ctrl+Alt+F9") : QString();
+        return registration_.name();
     }
     QString confirmationShortcut() const override {
         return {};
     }
-    void bind() override {
-        if (registered_) {
-            close();
-            emit assignmentsChanged({}, {});
-        } else
-            restore();
+    void bind(const QString &stored, const SaveShortcut &save) override {
+        if (!available() || pending() || poll_.isActive() || !save)
+            return;
+        windows::ShortcutDialog editor(
+            QApplication::activeWindow(), stored,
+            [this, &save](const QString &name) { return registration_.apply(hwnd_, name, save); });
+        editor_ = &editor;
+        emit connectionChanged();
+        const int result = editor.exec();
+        editor_ = nullptr;
+        if (result == QDialog::Accepted)
+            emit assignmentsChanged(dictationShortcut(), {});
+        emit connectionChanged();
     }
-    void restore() override {
-        if (!available() || registered_)
+    void restore(const QString &stored) override {
+        if (!available() || bound() || pending() || stored.isEmpty())
             return;
-        if (!RegisterHotKey(hwnd_, hotkey, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, VK_F9)) {
-            emit status(tr("Strg+Alt+F9 ist nicht verfügbar. Verwende die Diktattaste im Fenster."));
-            return;
-        }
-        registered_ = true;
-        emit assignmentsChanged(dictationShortcut(), {});
+        const auto error = registration_.apply(hwnd_, stored, {});
+        if (!error.isEmpty())
+            emit status(error);
         emit connectionChanged();
     }
     void close() override {
+        if (editor_)
+            editor_->reject();
         poll_.stop();
         hold_.cancel();
-        if (std::exchange(registered_, false)) {
-            UnregisterHotKey(hwnd_, hotkey);
+        if (bound()) {
+            registration_.clear(hwnd_);
             emit connectionChanged();
         }
     }
@@ -135,13 +148,12 @@ class Desktop final : public IPlatformServices,
 
   public:
     Desktop() {
-        labels_.shortcutLocation = QObject::tr("Windows · Strg+Alt+F9");
+        labels_.shortcutLocation = QObject::tr("Windows · systemweite Tastenkombination");
         labels_.shortcutInstructions =
             shortcut_.available()
-                ? QObject::tr(
-                      "Aktiviere Strg+Alt+F9 und halte F9 zum Diktieren gedrückt. Lass F9 zum Beenden los.")
+                ? QObject::tr("Halte die gewählte Kombination zum Diktieren gedrückt. Lass die Haupttaste "
+                              "zum Beenden los. Die Belegung gilt auch in anderen Anwendungen.")
                 : QObject::tr("Sitzungsüberwachung nicht verfügbar. Verwende die Diktattaste im Fenster.");
-        labels_.boundAction = QObject::tr("Globale Taste entfernen");
         labels_.overlayHint = QObject::tr("Das Aufnahme-Overlay ist unter Windows noch nicht verfügbar.");
         labels_.outputHint =
             QObject::tr("Direkte Ausgabe am Cursor in unterstützten Windows-, Browser- und Electron-Feldern. "

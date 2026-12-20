@@ -65,7 +65,7 @@ libsamplerate and pinned CPU whisper.cpp stack. CMake selects one factory
 before Linux dependency discovery. Windows session notifications and
 RegisterHotKey belong to a hidden native window on the GUI thread.
 The trigger checks key state only for its registered combination and polls
-F9 only during a hold. Lock or disconnect cancels the hold without committing
+the assigned main key only during a hold. Lock or disconnect cancels the hold without committing
 a release. Without session notifications the global shortcut is unavailable.
 Use a separate opt-in direct adapter for eligible native Unicode edit fields.
 Check Win32 identity, editability and masking plus UI Automation password
@@ -87,3 +87,14 @@ and suffix. Bind the UTF-16 offset and value digest to the one-use ticket.
 Reconstruct once from the revalidated field and request caret restoration
 only after observing the expected result. Native Edit and RichEdit keep their selection semantics.
 Do not introduce a browser extension, debugging port or global input fallback.
+
+## Windows shortcut configuration
+
+Persist one validated Qt PortableText sequence in the existing schema 2
+trigger group. The shared window supplies the saved sequence and a
+synchronous persistence callback. Windows reserves a candidate under a
+new hotkey ID before saving and releasing the previous binding. Failure
+releases only the candidate. A modal editor suppresses activation while
+capturing a replacement. Restore is noninteractive and never substitutes
+a different key on failure. Linux still delegates assignment to the desktop
+portal and reports updates through its existing signal.

@@ -70,6 +70,7 @@ class Window : public QMainWindow {
     void restoreDirectAtStartup(int retries);
     void confirmOutput();
     void refreshTrigger();
+    bool saveShortcut(const QString &shortcut);
     bool setOption(const QString &group, const QString &key, const QJsonValue &value);
     Settings settings_;
     Controller controller_;

@@ -42,7 +42,7 @@ int main(int argc, char **argv) {
     const auto report = desktop->inspect().result();
     CHECK(!report.paste.supported && !report.direct.supported && !report.notes.isEmpty());
     CHECK(!desktop->trigger().bound());
-    desktop->trigger().bind();
+    desktop->trigger().bind({}, {});
     CHECK(!desktop->trigger().bound()); // Offscreen sessions cannot register a global shortcut.
     CHECK(!desktop->focus().unchanged({ptd::FocusKind::Editable, 1}));
     desktop->pasteOutput().authorize();

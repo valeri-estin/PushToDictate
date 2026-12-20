@@ -19,11 +19,14 @@ struct Trigger final : ITrigger {
     QString confirmationShortcut() const override {
         return "F14";
     }
-    void bind() override {
+    std::function<void(const QString &, const SaveShortcut &)> onBind;
+    void bind(const QString &stored, const SaveShortcut &save) override {
+        if (onBind)
+            onBind(stored, save);
         connected = true;
     }
-    void restore() override {
-        bind();
+    void restore(const QString &) override {
+        connected = true;
     }
     void close() override {
         connected = false;

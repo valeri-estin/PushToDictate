@@ -308,11 +308,7 @@
   "Kein Mikrofon erkannt. Prüfe die Audioeinstellungen.": "No microphone detected. Check your audio settings.",
   "System: %1 · Desktop: %2": "System: %1 · Desktop: %2",
   "RemoteDesktop: Tastatureingabe verfügbar.": "RemoteDesktop: Keyboard input available.",
-  "Strg+Alt+F9 ist nicht verfügbar. Verwende die Diktattaste im Fenster.": "Ctrl+Alt+F9 is unavailable. Use the dictation button in the window.",
-  "Windows · Strg+Alt+F9": "Windows · Ctrl+Alt+F9",
-  "Aktiviere Strg+Alt+F9 und halte F9 zum Diktieren gedrückt. Lass F9 zum Beenden los.": "Enable Ctrl+Alt+F9 and hold F9 to dictate. Release F9 to finish.",
   "Sitzungsüberwachung nicht verfügbar. Verwende die Diktattaste im Fenster.": "Session monitoring is unavailable. Use the dictation button in the window.",
-  "Globale Taste entfernen": "Remove global shortcut",
   "Das Aufnahme-Overlay ist unter Windows noch nicht verfügbar.": "The recording overlay is not yet available on Windows.",
   "Manuell kopierter Text kann im Windows-Zwischenablageverlauf bleiben.": "Manually copied text may remain in Windows clipboard history.",
   "Sitzung: %1\nQt: %2\nGlobale Taste: %3\nGlobale Bindung: %4\nAusgabe: %5\nBackend: CPU\nModell: %6": "Session: %1\nQt: %2\nGlobal shortcut: %3\nBinding: %4\nOutput: %5\nBackend: CPU\nModel: %6",
@@ -328,5 +324,14 @@
   "Fokus geändert oder Ausgabe unbestätigt. Prüfe das Feld vor einer Wiederholung.": "Focus changed or output unconfirmed. Check the field before retrying.",
   "Windows · direkte Ausgabe bereit": "Windows · direct output ready",
   "Windows · direkte Ausgabe gesperrt": "Windows · direct output locked",
-  "Direkte Ausgabe am Cursor in unterstützten Windows-, Browser- und Electron-Feldern. Bei Änderungen oder markiertem Webtext bleibt das Diktat in der Vorschau.": "Insert at the caret in supported Windows, browser and Electron fields. Changes or a web text selection keep dictation in preview."
+  "Direkte Ausgabe am Cursor in unterstützten Windows-, Browser- und Electron-Feldern. Bei Änderungen oder markiertem Webtext bleibt das Diktat in der Vorschau.": "Insert at the caret in supported Windows, browser and Electron fields. Changes or a web text selection keep dictation in preview.",
+  "Windows · systemweite Tastenkombination": "Windows · system-wide shortcut",
+  "Halte die gewählte Kombination zum Diktieren gedrückt. Lass die Haupttaste zum Beenden los. Die Belegung gilt auch in anderen Anwendungen.": "Hold the selected shortcut to dictate. Release the main key to finish. This shortcut also applies in other applications.",
+  "Globale Diktiertaste": "Global dictation shortcut",
+  "Klicke in das Feld und drücke die gewünschte Tastenkombination.": "Click the field and press your preferred shortcut.",
+  "Standard": "Default",
+  "Speichern": "Save",
+  "Verwende Strg oder Alt mit einem Buchstaben, einer Ziffer, der Leertaste oder einer Navigationstaste. F1 bis F24 sind auch einzeln möglich, außer F12.": "Use Ctrl or Alt with a letter, digit, Space or navigation key. You can also use F1 through F24 on their own, except F12.",
+  "Die Tastenkombination konnte nicht gespeichert werden.": "The shortcut could not be saved.",
+  "%1 ist bereits belegt oder nicht verfügbar. Wähle eine andere Tastenkombination.": "%1 is already in use or unavailable. Choose a different shortcut."
 }

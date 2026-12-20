@@ -264,3 +264,16 @@ to the password check. Only synthetic field state flags are logged.
 - During regression testing the first D-Bus readiness query started a second
   Fcitx5 daemon. The test now checks name ownership before introspection.
   This changes only the test harness.
+
+## Configurable global Windows shortcut
+
+- The initial shortcut test lacked its new implementation. The first Debian
+  build exposed outdated portal test calls. After updating them all 13
+  headless tests passed, including storage and removal through the shared UI.
+- An isolated Qt input probe captured Ctrl+Shift+D. Portable names for the
+  supported test cases round-tripped. Formatting, workflow syntax and Windows
+  translation placeholders passed.
+- Windows CI exercises editor capture, validation, cancel, default, removal,
+  native registration conflict and rollback after a simulated save failure.
+  See the commit checks for the native result. Physical press/release, AltGr,
+  lock and real target application shortcuts remain device checks.

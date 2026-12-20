@@ -48,6 +48,24 @@ int main(int argc, char **argv) {
     CHECK(settings.replace("output", output));
     ptd::test::Desktop desktop;
     ptd::Window window(desktop, true);
+    auto *bind = window.findChild<QPushButton *>("bindShortcut");
+    CHECK(bind && bind->isEnabled());
+    QString prior;
+    QString next = "Ctrl+Shift+D";
+    bool persisted = false;
+    desktop.keys.onBind = [&](const QString &stored, const ptd::ITrigger::SaveShortcut &save) {
+        prior = stored;
+        persisted = save(next);
+    };
+    bind->click();
+    CHECK(persisted && prior.isEmpty());
+    CHECK(ptd::Settings().group("trigger").value("shortcut").toString() == next);
+    CHECK(ptd::Settings().group("trigger").value("kind") == "keyboard");
+    next.clear();
+    bind->click();
+    CHECK(persisted && prior == "Ctrl+Shift+D");
+    CHECK(ptd::Settings().group("trigger").value("kind") == "unbound");
+    desktop.keys.onBind = {};
     auto *prepare = window.findChild<QPushButton *>("prepareOutputTest");
     auto *enable = window.findChild<QPushButton *>("enableAutomatic");
     auto *direct = window.findChild<QPushButton *>("grantDirect");

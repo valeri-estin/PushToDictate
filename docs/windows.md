@@ -17,20 +17,40 @@ uses DLLs from MSYS2 UCRT64. A standalone installer is still pending.
    personal recording is needed to run tests.
 4. Choose a model explicitly, select a microphone and test the in-window
    hold button. The Dictation page uses the internal test field.
-5. Under **Shortcuts**, choose **Set global shortcut**. Test without a
-   microphone first. Hold Ctrl+Alt+F9 and release F9 to finish.
-   **Remove global shortcut** clears the assignment. If another program owns
-   the combination, use the in-window button.
+5. Under **Shortcuts**, choose **Set global shortcut** or **Change global
+   shortcut**. Click the field, press one combination and choose **Save**.
+   Use **Test key (without microphone)** to check press and release. Hold the
+   combination to dictate and release its main key to finish.
 6. With another app focused, dictate and return to PushToDictate to review
    and manually copy the preview. Windows clipboard history may retain copies.
    After session lock or disconnect, re-enable the shortcut.
+
+## Global dictation shortcut
+
+- The initial suggestion is Ctrl+Alt+F9. Existing assignments are restored on
+  launch and after a pause. **Default** loads the suggestion into the editor.
+  Choose **Save** to apply it. **Cancel** preserves the current binding.
+  **Remove** clears both the active key and the stored assignment.
+- Use Ctrl or Alt, optionally with Shift, and A–Z, 0–9, Space, Enter,
+  Backspace, Insert, Delete, Home, End, Page Up, Page Down or an arrow.
+  F1–F24 except F12 can also be used alone. F13 is suitable for devices
+  already configured to send it. Multi-step sequences, Windows-key shortcuts,
+  Ctrl+Alt+Delete, Alt+F4 and F12 are not supported.
+- Windows may reserve other combinations. A failed change keeps the original
+  registration. If another application claims the saved key before startup,
+  select a different shortcut or use the hold button. The app does not take
+  over an existing registration or silently switch to a different key.
+- Global shortcuts can override local app commands. Avoid common editing
+  shortcuts and Ctrl+Alt combinations used as AltGr on your keyboard layout.
+  Use left Alt for Ctrl+Alt shortcuts. Test a real press and release, pause
+  and resume, restart and session lock on the target keyboard.
 
 ## Optional automatic output
 
 1. Under **Text output**, select **Allow Windows direct output**.
 2. Select **Prepare paste test** and focus an empty, disposable supported
-   text field within 30 seconds. Hold Ctrl+Alt+F9 briefly and
-   release F9. The test uses fixed Unicode text without a microphone.
+   text field within 30 seconds. Hold the selected shortcut briefly and
+   release its main key. The test uses fixed Unicode text without a microphone.
 3. Check that the text appeared exactly once without Enter. Only then
    select **Test passed · Enable automatic paste**. The app restores this
    choice on restart. Use **Revoke permission** to return to preview.

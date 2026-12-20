@@ -42,6 +42,8 @@ jobs:
             mingw-w64-ucrt-x86_64-just
       - name: Build native application and run headless tests
         shell: msys2 {0}
+        env:
+          PTD_CI_HOTKEY_TEST: "1"
         run: |
           set -euo pipefail
           if ! just check 2>&1 | tee build-output.log; then
@@ -51,7 +53,7 @@ jobs:
           fi
           test -s build/pushtodictate.exe
           ctest --test-dir build -N -L headless >build/registered-tests.txt
-          for name in core_test native_test platform_contract windows_hold windows_output windows_web windows_preview windows_probe upstream_model_fixture; do
+          for name in core_test native_test platform_contract windows_hold windows_output windows_web windows_shortcut windows_preview windows_probe upstream_model_fixture; do
             grep -Eq ": ${name}[[:space:]]*$" build/registered-tests.txt
           done
       - name: Check isolated Chrome and Electron fields on the Windows desktop
