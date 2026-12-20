@@ -1,13 +1,23 @@
 #pragma once
 #include "platform/interfaces/desktop.h"
 #include <QUuid>
+#include <utility>
 
 namespace ptd::windows {
+struct WebCaret {
+    qsizetype offset = -1;
+    QByteArray digest;
+    bool valid() const {
+        return offset >= 0 && !digest.isEmpty();
+    }
+    bool operator==(const WebCaret &) const = default;
+};
 struct EditTarget {
     FocusKind kind = FocusKind::Unknown;
     std::uint64_t window = 0, control = 0, process = 0, thread = 0, generation = 0;
     // Virtual fields share one native handle. Bind the entire UIA runtime ID.
     QList<int> runtimeId;
+    WebCaret caret;
     bool operator==(const EditTarget &) const = default;
 };
 
@@ -63,18 +73,21 @@ class DirectOutput final : public IDirectOutput {
             return CommitResult::Rejected;
         // Consume before calling external providers, including on failure or timeout.
         ticket_.clear();
+        const auto initial = std::exchange(initial_, EditTarget{});
         if (text.isEmpty() || text.size() > 65536 || text.contains(QChar(0)))
             return CommitResult::Rejected;
         const auto now = backend_.inspect();
         if (now.kind == FocusKind::Protected)
             return CommitResult::Protected;
-        if (now != initial_ || !backend_.replace(now, text))
+        if (now != initial || !backend_.replace(now, text))
             return CommitResult::Rejected;
         return CommitResult::Requested;
     }
     void cancel(const DirectTarget &target) const override {
-        if (ticket_ == target.ticket)
+        if (ticket_ == target.ticket) {
             ticket_.clear();
+            initial_ = {};
+        }
     }
 };
 } // namespace ptd::windows

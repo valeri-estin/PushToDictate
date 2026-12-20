@@ -42,7 +42,7 @@ P2 umfasst Schema 2 und Auswahlvalidierung. P3 umfasst S3 mit Testadapter und ec
 
 The initial x64 adapter targets manual preview and a fixed opt-in shortcut.
 Follow [Windows verification](windows.md) for live checks. Validate guarded direct output in native
-Edit and RichEdit fields. Verify empty web inputs with default accessibility
-settings in target browsers and Electron apps. Preserve preview for populated
-fields and custom editors. Custom bindings, overlay,
+Edit and RichEdit fields. Verify empty and populated web inputs with default
+accessibility settings in target browsers and Electron apps. Preserve preview
+for selections and unsupported custom editors. Custom bindings, overlay,
 autostart and distribution packaging remain separate work.

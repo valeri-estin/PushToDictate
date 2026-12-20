@@ -39,14 +39,24 @@ int main(int argc, char **argv) {
         const other=document.querySelector('#second');
         const secretField=document.querySelector('#secret');
         setInterval(()=>{
-          if(firstField.value==='Grüße' && other.value==='Keep me' && !secretField.value) {
-            if(document.title==='PTD ready') {
-              other.focus();
-              document.title='PTD populated';
-              setTimeout(()=>secretField.focus(),3000);
-            }
-            if(document.activeElement===secretField) document.title='PTD protected';
-          } else if(document.activeElement===firstField) document.title='PTD ready';
+          if(firstField.value==='' && document.activeElement===firstField) document.title='PTD ready';
+          if(firstField.value!=='Grüße' || secretField.value) return;
+          if(document.title==='PTD ready' && other.value==='Keep me') {
+            other.focus();
+            other.setSelectionRange(5,5);
+            document.title='PTD middle';
+          }
+          if(other.value==='Keep Grüße me' && document.title==='PTD middle') {
+            if(other.selectionStart===11 && other.selectionEnd===11) document.title='PTD again';
+          }
+          if(other.value==='Keep Grüße weiter me' && document.title==='PTD again' &&
+             other.selectionStart===18 && other.selectionEnd===18) {
+            other.setSelectionRange(0,4);
+            document.title='PTD selected';
+            setTimeout(()=>secretField.focus(),3000);
+          }
+          if(document.activeElement===secretField && other.value==='Keep Grüße weiter me')
+            document.title='PTD protected';
         },100);
         </script>)HTML");
     page.close();
@@ -96,7 +106,7 @@ app.on('window-all-closed', () => app.quit());
         return fail("focus event registration failed");
     QElapsedTimer timer;
     timer.start();
-    bool ready = false, sent = false, populatedRejected = false;
+    bool ready = false, sent = false, middle = false, again = false, selectionRejected = false;
     ptd::windows::WebField last;
     while (timer.elapsed() < 25000) {
         QThread::msleep(150);
@@ -122,17 +132,35 @@ app.on('window-all-closed', () => app.quit());
             if (output.commit(target, "Grüße") != ptd::CommitResult::Requested)
                 return fail("direct write rejected or not confirmed");
             sent = true;
-        } else if (sent && phase.startsWith("PTD populated")) {
-            const auto checked = ptd::windows::inspectWeb(backend.focused());
-            if (checked.kind() == ptd::FocusKind::Editable)
-                return fail("populated field accepted");
-            if (checked.writable && !checked.empty && output.acquire().ticket.isEmpty())
-                populatedRejected = true;
-        } else if (sent && phase.startsWith("PTD protected")) {
-            if (!populatedRejected)
-                return fail("populated field rejection not verified");
+        } else if (sent && ((!middle && phase.startsWith("PTD middle")) ||
+                            (middle && !again && phase.startsWith("PTD again")))) {
+            const auto host = backend.focused();
+            if (host.process != process || host.window != reinterpret_cast<std::uintptr_t>(window))
+                continue;
+            last = ptd::windows::inspectWeb(host);
+            if (last.kind() != ptd::FocusKind::Editable || last.caret.offset != (middle ? 11 : 5))
+                continue;
+            auto target = output.acquire();
+            if (target.kind != ptd::FocusKind::Editable)
+                continue;
+            if (backend.focused() != host)
+                return fail("populated fixture lost focus");
+            if (output.commit(target, middle ? "weiter " : "Grüße ") != ptd::CommitResult::Requested)
+                return fail("caret insertion rejected");
+            if (middle)
+                again = true;
+            else
+                middle = true;
+        } else if (again && phase.startsWith("PTD selected")) {
+            if (!output.acquire().ticket.isEmpty())
+                return fail("selection accepted");
+            selectionRejected = true;
+        } else if (again && phase.startsWith("PTD protected")) {
+            if (!selectionRejected)
+                return fail("selection rejection not verified");
             if (output.acquire().kind == ptd::FocusKind::Protected) {
-                std::puts("::notice::Browser fixture verified Unicode insertion and password rejection");
+                std::puts("::notice::Verified empty and repeated middle insertion, caret, selection and "
+                          "password checks");
                 return 0;
             }
         }
@@ -141,11 +169,17 @@ app.on('window-all-closed', () => app.quit());
         std::puts("::warning::Browser fixture could not obtain foreground focus. No live browser result.");
         return 77;
     }
-    if (!sent)
+    if (!again)
         std::fprintf(stderr,
                      "::error::Synthetic field flags: edit=%d focused=%d enabled=%d document=%d process=%d "
-                     "writable=%d empty=%d id=%d passwordKnown=%d\n",
+                     "writable=%d caret=%d id=%d passwordKnown=%d\n",
                      last.edit, last.focused, last.enabled, last.inDocument, last.sameProcess, last.writable,
-                     last.empty, !last.runtimeId.isEmpty(), last.password.has_value());
-    return fail(sent ? "text or password transition not confirmed" : "no eligible UI Automation field");
+                     int(last.caret.offset), !last.runtimeId.isEmpty(), last.password.has_value());
+    if (!sent)
+        return fail("no eligible UI Automation field");
+    if (!middle)
+        return fail("middle caret not found");
+    if (!again)
+        return fail("first insertion or caret restoration not confirmed");
+    return fail("second insertion, caret or password transition not confirmed");
 }

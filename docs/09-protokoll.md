@@ -253,3 +253,14 @@ Electron reported an inconclusive empty-range check on the blank input.
 Use the writable ValuePattern's length and require success. The fixture
 now also focuses a populated field and requires rejection before advancing
 to the password check. Only synthetic field state flags are logged.
+
+## Windows web caret insertion
+
+- Added initially failing caret tests, then verified prefix and suffix
+  preservation at the start, middle and end, Unicode boundaries, changed
+  values and moved carets. The live fixture requires two middle insertions
+  without resetting the caret, selection rejection and password detection.
+  See Windows job annotations for the actual desktop result.
+- During regression testing the first D-Bus readiness query started a second
+  Fcitx5 daemon. The test now checks name ownership before introspection.
+  This changes only the test harness.

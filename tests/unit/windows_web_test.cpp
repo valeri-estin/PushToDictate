@@ -19,16 +19,30 @@ int main() {
     WebField field;
     CHECK(field.kind() == FocusKind::Unknown);
     field.password = false;
-    field.edit = field.focused = field.enabled = field.inDocument = field.sameProcess = field.writable =
-        field.empty = true;
+    field.edit = field.focused = field.enabled = field.inDocument = field.sameProcess = field.writable = true;
+    field.caret = webCaret(u"", 0);
     field.runtimeId = {42, 23, 1};
     CHECK(field.kind() == FocusKind::Editable);
     for (auto property : {&WebField::edit, &WebField::focused, &WebField::enabled, &WebField::inDocument,
-                          &WebField::sameProcess, &WebField::writable, &WebField::empty}) {
+                          &WebField::sameProcess, &WebField::writable}) {
         auto unsafe = field;
         unsafe.*property = false;
         CHECK(unsafe.kind() == FocusKind::Unknown);
     }
+    field.caret = {};
+    CHECK(field.kind() == FocusKind::Unknown);
+    const QString original = "A😀BC";
+    field.caret = webCaret(original, 3);
+    CHECK(field.kind() == FocusKind::Editable);
+    CHECK(webInsertion(field.caret, original, u"Grüße") == "A😀GrüßeBC");
+    CHECK(webInsertion(webCaret(original, 0), original, u"X") == "XA😀BC");
+    CHECK(webInsertion(webCaret(original, 5), original, u"X") == "A😀BCX");
+    CHECK(webInsertion(field.caret, u"A😀BD", u"X").isNull());
+    CHECK(webInsertion(field.caret, original, u"").isNull());
+    CHECK(!webCaret(original, 2).valid());
+    CHECK(!webCaret(original, -1).valid());
+    CHECK(!webCaret(original, 6).valid());
+    CHECK(!webCaret(QString(65537, 'a'), 0).valid());
     field.password.reset();
     CHECK(field.kind() == FocusKind::Unknown);
     field.password = true;

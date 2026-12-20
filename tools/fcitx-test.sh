@@ -25,7 +25,10 @@ unset DISPLAY WAYLAND_DISPLAY
 "$daemon" --disable all --enable dbus,dbusfrontend,keyboard,pushtodictate --keep > "$sandbox/daemon.log" 2>&1 &
 pid=$!
 for _ in {1..50}; do
-    if busctl --user introspect org.fcitx.Fcitx5 /org/freedesktop/portal/inputmethod >/dev/null 2>&1; then
+    # Introspection can auto-start the system daemon before our isolated one owns the name.
+    if [[ $(busctl --user call org.freedesktop.DBus /org/freedesktop/DBus \
+        org.freedesktop.DBus NameHasOwner s org.fcitx.Fcitx5) == "b true" ]] &&
+        busctl --user introspect org.fcitx.Fcitx5 /org/freedesktop/portal/inputmethod >/dev/null 2>&1; then
         if "$client"; then
             exit 0
         fi

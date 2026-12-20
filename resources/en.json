@@ -328,5 +328,5 @@
   "Fokus geändert oder Ausgabe unbestätigt. Prüfe das Feld vor einer Wiederholung.": "Focus changed or output unconfirmed. Check the field before retrying.",
   "Windows · direkte Ausgabe bereit": "Windows · direct output ready",
   "Windows · direkte Ausgabe gesperrt": "Windows · direct output locked",
-  "Direkte Ausgabe in unterstützte Windows-Felder und leere Browser- oder Electron-Textfelder. Bei Fokuswechsel bleibt der Text in der Vorschau.": "Direct output supports native Windows fields and empty browser or Electron text boxes. A focus change keeps text in preview."
+  "Direkte Ausgabe am Cursor in unterstützten Windows-, Browser- und Electron-Feldern. Bei Änderungen oder markiertem Webtext bleibt das Diktat in der Vorschau.": "Insert at the caret in supported Windows, browser and Electron fields. Changes or a web text selection keep dictation in preview."
 }

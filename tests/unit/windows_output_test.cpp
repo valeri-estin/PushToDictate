@@ -57,6 +57,15 @@ int main() {
     backend.field.runtimeId.last() = 6;
     CHECK(output.commit(web, text) == CommitResult::Rejected);
     web = output.acquire();
+    backend.field.caret = {2, "original"};
+    CHECK(output.commit(web, text) == CommitResult::Rejected);
+    web = output.acquire();
+    backend.field.caret.offset++;
+    CHECK(output.commit(web, text) == CommitResult::Rejected);
+    web = output.acquire();
+    backend.field.caret.digest = "changed";
+    CHECK(output.commit(web, text) == CommitResult::Rejected);
+    web = output.acquire();
     backend.field.runtimeId.clear();
     CHECK(output.commit(web, text) == CommitResult::Rejected);
     auto stale = output.acquire();

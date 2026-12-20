@@ -203,6 +203,7 @@ EditTarget NativeEdit::inspect() const {
         if (field.kind() != FocusKind::Editable || focused() != target || !watching_)
             return {};
         target.runtimeId = field.runtimeId;
+        target.caret = field.caret;
         target.kind = FocusKind::Editable;
         return target;
     }
@@ -222,6 +223,7 @@ bool NativeEdit::replace(const EditTarget &target, const QString &text) {
     if (!target.runtimeId.isEmpty()) {
         auto host = target;
         host.runtimeId.clear();
+        host.caret = {};
         host.kind = FocusKind::Unknown;
         return writeWeb(target, text, [&] {
             return browser(host) && focused() == host && watching_ && generation_.load() == target.generation;

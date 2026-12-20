@@ -113,9 +113,13 @@ The same explicit Windows direct-output grant covers eligible browser and
 Electron fields. Do not treat a host class as authorization. Check the
 document ancestry, foreground window and process, full runtime ID, focus,
 enabled state, writable pattern and explicit non-password status. The
-worker checks the current ValuePattern length only after explicit password
-and writability checks. UI Automation returns a temporary BSTR which is
-zeroed and freed immediately. Never convert, store or log its content.
+worker reads field text and selection ranges only after password and
+writability checks. No target text enters logs, history or persistent
+storage. Clear temporary BSTRs and the assembled value on release. Memory
+erasure is best effort. A transient SHA-256 digest and grapheme-safe UTF-16
+offset detect changes without retaining the original value between probes.
+Reject selections, inconsistent ranges and oversized values. Do not retry
+when a site truncates or transforms an update.
 Revalidate on acquisition, commit and before releasing text to the worker.
 A timed-out probe gets no transcript. A SetValue request already in flight
 may finish after timeout. Never retry automatically.

@@ -41,16 +41,24 @@ uses DLLs from MSYS2 UCRT64. A standalone installer is still pending.
 
 ### Browser and Electron fields
 
-The same opt-in Windows direct output also covers eligible empty web inputs
-in Chromium, Electron and Firefox hosts. Start with a blank plain text input.
-Windows UI Automation must expose a focused writable edit inside a document,
-an explicit non-password state, stable runtime identity, a value pattern and
-a successful empty-value check. Windows returns a temporary value for the
-length check. The app clears the buffer without storing or logging the value. Accessibility support varies by app.
+With Windows direct output enabled, place the caret in a plain text input
+in Chrome or Electron and dictate. Keep the field, its contents and the
+caret unchanged until transcription finishes. The app preserves the text
+on both sides and tries to put the caret immediately after the insertion.
+Spacing is literal. Selections stay in preview to avoid deleting text.
 No extension, remote debugging port or automatic clipboard access is required.
 
-Web output sets the entire value once. A second dictation into a nonempty
-field stays in preview. Address bars, rich editors, custom widgets such as
+For a populated input, Windows UI Automation must report one collapsed
+selection and matching text ranges and field value. The app temporarily
+processes that value in memory after checking password status. It keeps
+only a digest and offset alongside target identity during dictation. Output
+uses one whole-value update and checks the result before repositioning the
+caret. Inspect the result if the page reformats or limits the input. Avoid
+editing concurrently because Windows provides no atomic conditional write.
+
+Fields with ambiguous ranges, incompatible line endings or more than 65,536
+UTF-16 units including the insertion stay in preview. Firefox requires
+separate live validation. Address bars, rich editors, custom widgets such as
 the VS Code editor and apps lacking required metadata are not supported
 targets. Password fields are blocked when identified. Unrecognized or
 uncertain fields use preview. Treat web sites as recipients of anything
@@ -81,8 +89,9 @@ Use a fresh build directory when changing platforms.
 On Windows run `just windows-browser-test 'C:/Program Files/Google/Chrome/Application/chrome.exe'`
 or supply the absolute path to a trusted Electron executable named
 `electron.exe`. The test opens a temporary profile with accessibility
-enabled and a local page. Allow the window to gain focus. It checks Unicode
-delivery, preservation of a neighboring field and password rejection.
+enabled and a local page. Allow the window to gain focus. It checks empty-field delivery, two consecutive Unicode insertions
+in the middle of existing text, the resulting caret, selection rejection
+and password protection.
 Exit 77 means the foreground fixture was unavailable and supplies no live
 evidence. CI reports this explicitly. The Electron runtime is downloaded
 only on the Windows runner and checked against a pinned digest.
