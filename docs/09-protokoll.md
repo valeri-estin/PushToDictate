@@ -285,3 +285,14 @@ the isolated platform contract, including preview and session cleanup. Windows
 CI checks native placement, hit testing, focus and destruction, plus the
 overlay during guarded browser and Electron output. Physical microphone,
 mixed-DPI displays and full-screen behavior still need device verification.
+
+### Windows sign-in and tray
+
+Core tests and all 13 headless Debian checks passed, including the shared
+login toggle, visible fallback without a tray and KDE autostart smoke test.
+Formatting, Windows and shared window translations, workflow YAML and MSYS2
+shell syntax passed locally. Windows CI tests the Run value under a unique
+test subkey, including Unicode, conflicting paths, value types and length
+limits. The desktop test checks the tray icon, minimize and close preferences
+and restoration, or reports a missing tray. See commit checks for native
+results. A real Windows sign-out and sign-in remains a device check.

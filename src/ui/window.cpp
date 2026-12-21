@@ -146,7 +146,26 @@ Window::Window(IPlatformServices &platform, bool headless, QWidget *parent)
     setWindowTitle("PushToDictate");
     resize(1100, 820);
     setMinimumSize(720, 550);
-    setWindowIcon(QIcon::fromTheme("audio-input-microphone"));
+    auto icon = QIcon::fromTheme("audio-input-microphone");
+    if (icon.isNull()) {
+        // Windows may have neither a desktop icon theme nor an SVG plugin.
+        QPixmap image(64, 64);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor("#6546da"));
+        painter.drawRoundedRect(2, 2, 60, 60, 16, 16);
+        painter.setBrush(Qt::white);
+        painter.drawRoundedRect(24, 11, 16, 26, 8, 8);
+        painter.setPen(QPen(Qt::white, 4, Qt::SolidLine, Qt::RoundCap));
+        painter.drawArc(17, 14, 30, 30, 180 * 16, 180 * 16);
+        painter.drawLine(32, 44, 32, 52);
+        painter.drawLine(25, 52, 39, 52);
+        painter.end();
+        icon = QIcon(image);
+    }
+    setWindowIcon(icon);
     engine_ = new Engine;
     engine_->moveToThread(&worker_);
     connect(&worker_, &QThread::finished, engine_, &QObject::deleteLater);
@@ -340,9 +359,13 @@ Window::Window(IPlatformServices &platform, bool headless, QWidget *parent)
 }
 bool Window::startHiddenAtLogin() const {
     const auto model = settings_.group("speech").value("activeModelId").toString();
+    // Portal bindings can complete asynchronously. Synchronous adapters already know about conflicts.
+    if (support_.synchronousShortcut &&
+        (!trigger_.bound() || !platform_.autostart().enabled() || (!busy_ && !ready_)))
+        return false;
     return settings_.group("app").value("startHidden").toBool() && tray_.isVisible() &&
            QSystemTrayIcon::isSystemTrayAvailable() && !model.isEmpty() &&
-           QFileInfo::exists(Settings::modelDirectory() + "/" + model) &&
+           QFileInfo(Settings::modelDirectory() + "/" + model).isFile() &&
            settings_.group("trigger").value("kind").toString() == "keyboard";
 }
 void Window::restoreDirectAtStartup(int retries) {
@@ -1025,46 +1048,41 @@ void Window::setupUi() {
             language->setCurrentIndex(settings_.group("app").value("interfaceLanguage") == "de" ? 1 : 0);
         }
     });
-    auto *close = new QCheckBox(tr("Beim Schließen im Systembereich behalten"));
-    close->setEnabled(QSystemTrayIcon::isSystemTrayAvailable());
-    close->setChecked(settings_.group("app").value("closeToTray").toBool());
-    general->addWidget(close);
-    connect(close, &QCheckBox::toggled, this, [this](bool on) { setOption("app", "closeToTray", on); });
+    auto trayOption = [this, general](const QString &key, const QString &text) {
+        auto *toggle = new QCheckBox(text);
+        toggle->setObjectName(key);
+        toggle->setEnabled(QSystemTrayIcon::isSystemTrayAvailable());
+        toggle->setChecked(settings_.group("app").value(key).toBool());
+        general->addWidget(toggle);
+        connect(toggle, &QCheckBox::toggled, this, [this, toggle, key](bool on) {
+            if (!setOption("app", key, on)) {
+                const QSignalBlocker blocker(toggle);
+                toggle->setChecked(settings_.group("app").value(key).toBool());
+            }
+        });
+    };
+    trayOption("closeToTray", tr("Beim Schließen im Systembereich behalten"));
+    if (support_.minimizeToTray)
+        trayOption("minimizeToTray", tr("Beim Minimieren im Systembereich behalten"));
     auto *autostart = new QCheckBox(tr("Beim Anmelden starten"));
     autostart->setEnabled(support_.autostart.supported);
     autostart->setObjectName("autostart");
-    autostart->setChecked(settings_.group("app").value("autostart").toBool());
+    autostart->setChecked(platform_.autostart().enabled());
     general->addWidget(autostart);
     connect(autostart, &QCheckBox::toggled, this, [this, autostart](bool enabled) {
         QString error;
-        const bool before = settings_.group("app").value("autostart").toBool();
-        if (controller_.active() || busy_ || !platform_.autostart().update(enabled, error) ||
-            !setOption("app", "autostart", enabled)) {
-            QString ignored;
-            if (before != enabled && error.isEmpty())
-                platform_.autostart().update(before, ignored);
-            QSignalBlocker blocker(autostart);
-            autostart->setChecked(before);
-            notify(error.isEmpty() ? tr("Autostart konnte nicht geändert werden.") : error);
+        auto &login = platform_.autostart();
+        const bool before = login.enabled();
+        if (!controller_.active() && !busy_ && login.update(enabled, error)) {
+            if (setOption("app", "autostart", enabled))
+                return;
+            login.update(before, error);
         }
+        const QSignalBlocker blocker(autostart);
+        autostart->setChecked(login.enabled());
+        notify(error.isEmpty() ? tr("Autostart konnte nicht geändert werden.") : error);
     });
-    auto *startHidden = new QCheckBox(tr("Beim Anmelden im Hintergrund starten"));
-    startHidden->setEnabled(QSystemTrayIcon::isSystemTrayAvailable());
-    startHidden->setObjectName("startHidden");
-    startHidden->setChecked(settings_.group("app").value("startHidden").toBool());
-    general->addWidget(startHidden);
-    connect(startHidden, &QCheckBox::toggled, this, [this, startHidden](bool enabled) {
-        const auto options = settings_.group("app");
-        QString error;
-        if (controller_.active() || busy_ ||
-            (options.value("autostart").toBool() && !platform_.autostart().update(true, error)) ||
-            !setOption("app", "startHidden", enabled)) {
-            const QSignalBlocker blocker(startHidden);
-            startHidden->setChecked(options.value("startHidden").toBool());
-            if (!error.isEmpty())
-                notify(error);
-        }
-    });
+    trayOption("startHidden", tr("Beim Anmelden im Hintergrund starten"));
     auto *privacy = card(layouts[8], tr("Speicherung"));
     auto *recordHistory = new QCheckBox(tr("Transkriptionsverlauf"));
     recordHistory->setChecked(settings_.group("history").value("enabled").toBool());
@@ -1653,6 +1671,8 @@ void Window::activateModel(const QString &id) {
                 notify(error);
             busy_ = false;
             controller_.configure(ready_);
+            if (!ready_ && !headless_ && isHidden() && support_.synchronousShortcut)
+                showNormal();
             refreshModels();
             refresh();
         });
@@ -1865,6 +1885,17 @@ void Window::saveHistory(const SpeechResult &result) {
     if (!query.exec())
         notify(tr("Verlauf konnte nicht gespeichert werden."));
     refreshHistory();
+}
+void Window::changeEvent(QEvent *event) {
+    QMainWindow::changeEvent(event);
+    if (event->type() != QEvent::WindowStateChange || !isMinimized() || !support_.minimizeToTray)
+        return;
+    // Finish the native minimize transition before hiding the taskbar window.
+    QTimer::singleShot(0, this, [this] {
+        if (isMinimized() && tray_.isVisible() && QSystemTrayIcon::isSystemTrayAvailable() &&
+            settings_.group("app").value("minimizeToTray").toBool())
+            hide();
+    });
 }
 void Window::closeEvent(QCloseEvent *event) {
     if (!quitting_ && tray_.isVisible() && QSystemTrayIcon::isSystemTrayAvailable() &&

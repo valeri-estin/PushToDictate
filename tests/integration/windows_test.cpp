@@ -2,9 +2,11 @@
 #include "platform/windows/edit.h"
 #include "ui/window.h"
 #include <QApplication>
+#include <QCheckBox>
 #include <QPushButton>
 #include <QTextEdit>
 #include <QUuid>
+#include <cstdio>
 
 #define CHECK(condition)                                                                                     \
     do {                                                                                                     \
@@ -17,6 +19,41 @@
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setApplicationName("PTD-Windows-Test-" + QUuid::createUuid().toString(QUuid::Id128));
+    if (app.arguments().contains("--tray")) {
+        auto desktop = ptd::PlatformFactory::create();
+        ptd::Window window(*desktop);
+        window.show();
+        app.processEvents();
+        auto *minimize = window.findChild<QCheckBox *>("minimizeToTray");
+        auto *close = window.findChild<QCheckBox *>("closeToTray");
+        auto *tray = window.findChild<QSystemTrayIcon *>();
+        CHECK(tray && minimize && close && !minimize->isChecked() && close->isChecked());
+        CHECK(!window.windowIcon().isNull() && !window.startHiddenAtLogin());
+        if (!QSystemTrayIcon::isSystemTrayAvailable()) {
+            CHECK(!minimize->isEnabled() && !close->isEnabled());
+            std::puts("::notice::No system tray on this desktop. Verified visible fallback only.");
+            return 0;
+        }
+        CHECK(tray->isVisible() && !tray->icon().isNull());
+        minimize->click();
+        CHECK(ptd::Settings().group("app").value("minimizeToTray").toBool());
+        window.showMinimized();
+        app.processEvents();
+        app.processEvents();
+        CHECK(!window.isVisible());
+        emit tray->activated(QSystemTrayIcon::Trigger);
+        CHECK(window.isVisible() && !window.isMinimized());
+        window.close();
+        CHECK(!window.isVisible());
+        emit tray->activated(QSystemTrayIcon::Trigger);
+        CHECK(window.isVisible());
+        minimize->click();
+        window.showMinimized();
+        app.processEvents();
+        CHECK(window.isVisible() && window.isMinimized());
+        std::puts("::notice::Verified Windows tray minimize, close and restore.");
+        return 0;
+    }
     // Use real, hidden Win32 controls. Never type into the runner's desktop.
     HWND field = CreateWindowExW(0, L"EDIT", L"ab", WS_POPUP | ES_AUTOHSCROLL, 0, 0, 100, 30, nullptr,
                                  nullptr, GetModuleHandleW(nullptr), nullptr);

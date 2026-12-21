@@ -98,6 +98,8 @@ struct Capability {
 struct PlatformCapabilities {
     Capability shortcuts, paste, direct, overlay, autostart;
     QStringList notes;
+    bool minimizeToTray = false;
+    bool synchronousShortcut = false;
 };
 struct PlatformLabels {
     QString directUnavailable;

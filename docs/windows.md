@@ -85,7 +85,28 @@ uncertain fields use preview. Treat web sites as recipients of anything
 inserted, including synthetic tests. Never test a login form with real data.
 Use **Revoke permission** to stop automatic output on both routes.
 
-Login startup remains unavailable.
+## Login and system tray
+
+1. Keep the executable in a stable location. Configure a model and a global shortcut.
+2. Open **General → Desktop** and turn on **Start at login**. It is off by default.
+3. Enable **Start in background at login** to hide the window on sign-in.
+   A missing tray, absent or invalid model, or shortcut conflict keeps the window
+   accessible. A failed model load reopens it.
+4. Choose **Keep in system tray when minimized** to hide the taskbar window
+   when minimizing. This defaults to off. **Keep in system tray when closed**
+   is independent and defaults to on.
+5. Click the microphone icon in the notification area (possibly under hidden
+   icons) or launch the app again to reopen it. Use the tray menu to quit.
+
+Sign out and back in to verify one instance starts. Verify that a second manual
+launch restores the window and that disabling login startup prevents the next
+automatic launch. Windows startup settings and administrator policy can block
+a registered entry. The checkbox reflects registration, not policy approval.
+
+The app manages only the **PushToDictate** value in
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Disable **Start at login**
+before moving or deleting the executable. If the path has changed, restore it
+at the original location to turn off registration. Other commands are preserved.
 
 ## Verification and rollback
 
@@ -99,8 +120,8 @@ shortcut conflicts and release, pause, lock during recording, resume,
 manual Unicode copy, second launch, tray behavior and model paths containing
 non-ASCII characters. Record device results before claiming support.
 
-To roll back, remove the shortcut and exit the process. No service, registry
-startup entry or driver is installed. Preserve user settings and models.
+To roll back, turn off **Start at login**, remove the shortcut and quit from the tray.
+No service or driver is installed. Preserve user settings and models.
 Use a fresh build directory when changing platforms.
 
 

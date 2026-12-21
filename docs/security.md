@@ -151,3 +151,14 @@ The Windows overlay uses a non-activating, click-through layered window on
 the ordinary desktop. It receives only status, elapsed time and level samples.
 It has no input hooks or privileges. A rendering failure disables the overlay
 for the session. Focus and password checks remain mandatory for direct output.
+
+### Windows sign-in
+
+Registration requires an explicit toggle and uses HKCU without elevation.
+The executable path comes from the current process. The adapter checks the
+exact REG_SZ command and terminating NUL before removal, refuses conflicts,
+limits the command to 260 UTF-16 code units and verifies writes. It does not
+change Windows startup approval or policy. Same-user registry writers are
+inside the trust boundary. The read and update are separate operations.
+Tests use a unique non-startup subkey. Verify actual sign-in and removal on
+a test account before release, including a shortcut collision and missing model.

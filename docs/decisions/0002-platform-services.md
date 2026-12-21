@@ -103,3 +103,13 @@ Windows implements IOverlay in process on the GUI thread. Qt paints a
 premultiplied surface for UpdateLayeredWindow. The adapter owns the native
 window and monitor scaling. The shared UI owns preview timing and cancellation.
 The KDE LayerShellQt helper remains separate and unchanged.
+
+## Windows sign-in and tray
+
+The Windows IAutostart adapter uses one opt-in per-user Run value with the
+quoted application path and a fixed --autostart argument. Login and manual
+launch share the single-instance lock. Windows knows synchronously whether
+the shortcut was registered. KDE can receive its portal response later.
+The shared window checks these capabilities and exposes the optional
+minimize-to-tray setting only on Windows. The existing close preference is
+independent. A painted icon covers installations without a desktop icon theme.

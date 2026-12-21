@@ -130,6 +130,8 @@ int main(int argc, char **argv) {
                 app.exit(1);
                 return;
             }
+#ifndef Q_OS_WIN
+            // Windows registration is tested separately against an isolated registry key.
             auto *autostartToggle = window.findChild<QCheckBox *>("autostart");
             auto *hiddenToggle = window.findChild<QCheckBox *>("startHidden");
             if (!autostartToggle || !hiddenToggle) {
@@ -150,6 +152,7 @@ int main(int argc, char **argv) {
                 app.exit(1);
                 return;
             }
+#endif
             // Exercise the real preview UI twice. A retained result must not disable the next recording.
             auto *preview = window.findChild<QTextEdit *>("pendingText");
             auto *discard = window.findChild<QPushButton *>("discardPending");

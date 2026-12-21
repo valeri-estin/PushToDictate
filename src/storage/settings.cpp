@@ -16,6 +16,7 @@ QJsonObject Settings::defaults() {
         {"app", QJsonObject{{"interfaceLanguage", "en"},
                             {"autostart", false},
                             {"startHidden", false},
+                            {"minimizeToTray", false},
                             {"closeToTray", true}}},
         {"trigger", QJsonObject{{"kind", "unbound"},
                                 {"deviceId", QJsonValue::Null},

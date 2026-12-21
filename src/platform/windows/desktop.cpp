@@ -1,3 +1,4 @@
+#include "autostart.h"
 #include "edit.h"
 #include "hold.h"
 #include "overlay.h"
@@ -135,10 +136,11 @@ class Paste final : public IPasteOutput {
         return false;
     }
 };
-class Desktop final : public IPlatformServices, public IFocusGuard, public IClipboard, public IAutostart {
+class Desktop final : public IPlatformServices, public IFocusGuard, public IClipboard {
     ISessionMonitor session_;
     Shortcut shortcut_{session_};
     windows::Overlay overlay_{shortcut_.available()};
+    windows::Autostart login_;
     Paste paste_;
     windows::NativeEdit edit_{shortcut_.available()};
     windows::DirectOutput direct_{edit_};
@@ -204,10 +206,13 @@ class Desktop final : public IPlatformServices, public IFocusGuard, public IClip
         return overlay_;
     }
     IAutostart &autostart() override {
-        return *this;
+        return login_;
     }
     PlatformCapabilities support() const override {
         PlatformCapabilities caps;
+        caps.autostart = {true, true, login_.enabled()};
+        caps.minimizeToTray = true;
+        caps.synchronousShortcut = true;
         caps.shortcuts = {shortcut_.available(), shortcut_.available(), shortcut_.bound()};
         caps.overlay = {overlay_.available(), overlay_.available(), false};
         caps.direct = {shortcut_.available(), shortcut_.available(), direct_.authorized()};
@@ -248,13 +253,6 @@ class Desktop final : public IPlatformServices, public IFocusGuard, public IClip
         QApplication::clipboard()->setText(text);
     }
     bool copyForOutput(const QString &) override {
-        return false;
-    }
-    bool update(bool, QString &error) override {
-        error = QObject::tr("Autostart ist unter Windows noch nicht verfügbar.");
-        return false;
-    }
-    bool enabled() const override {
         return false;
     }
 };

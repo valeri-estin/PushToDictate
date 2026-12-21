@@ -49,6 +49,16 @@ int main(int argc, char **argv) {
     CHECK(settings.replace("output", output));
     ptd::test::Desktop desktop;
     ptd::Window window(desktop, true);
+    auto *login = window.findChild<QCheckBox *>("autostart");
+    auto *hidden = window.findChild<QCheckBox *>("startHidden");
+    CHECK(login && hidden && !login->isChecked() && !desktop.login);
+    login->click();
+    CHECK(desktop.login && ptd::Settings().group("app").value("autostart").toBool());
+    hidden->setChecked(true);
+    CHECK(!window.startHiddenAtLogin());
+    login->click();
+    CHECK(!desktop.login && !ptd::Settings().group("app").value("autostart").toBool());
+    hidden->setChecked(false);
     auto *overlayTest = window.findChild<QPushButton *>("overlayTest");
     auto *overlayToggle = window.findChild<QCheckBox *>("overlayToggle");
     CHECK(overlayTest && overlayToggle && overlayToggle->isChecked());

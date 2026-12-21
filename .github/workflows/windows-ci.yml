@@ -53,9 +53,17 @@ jobs:
           fi
           test -s build/pushtodictate.exe
           ctest --test-dir build -N -L headless >build/registered-tests.txt
-          for name in core_test native_test platform_contract windows_hold windows_output windows_web windows_shortcut windows_preview windows_probe upstream_model_fixture; do
+          for name in core_test native_test platform_contract windows_hold windows_output windows_web windows_autostart windows_shortcut windows_preview windows_probe upstream_model_fixture; do
             grep -Eq ": ${name}[[:space:]]*$" build/registered-tests.txt
           done
+      - name: Verify Windows tray and restore behavior
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          if ! timeout 30s ./build/windows_test.exe --tray 2>&1 | tee tray-test.log; then
+            grep "Failed at line" tray-test.log | sed "s/^/::error::/" || true
+            exit 1
+          fi
       - name: Verify native overlay placement, focus and click-through
         shell: msys2 {0}
         run: |
