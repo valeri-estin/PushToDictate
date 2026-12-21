@@ -983,8 +983,11 @@ void Window::setupUi() {
         refresh();
     });
     if (auto *apps = platform_.typingApps()) {
-        apps->setGrants(settings_.group("output").value("typingApps").toObject());
-        auto *manage = button(tr("Unicode-Eingabe für Apps verwalten"));
+        apps->setExclusions(settings_.group("output").value("typingExclusions").toVariant().toStringList());
+        output->addWidget(label(tr("SendInput tippt automatisch in kompatiblen Apps. Interne Fokuswechsel "
+                                   "und Passwortfelder sind nicht immer erkennbar."),
+                                "muted"));
+        auto *manage = button(tr("Apps von SendInput ausschließen"));
         manage->setObjectName("manageTypingApps");
         output->addWidget(manage);
         connect(manage, &QPushButton::clicked, this, &Window::manageTypingApps);
@@ -1004,10 +1007,7 @@ void Window::setupUi() {
         direct_.close();
         auto options = settings_.group("output");
         options["mode"] = "preview";
-        if (auto *apps = platform_.typingApps()) {
-            apps->setGrants({});
-            options.remove("typingApps");
-        }
+        options.remove("typingApps");
         if (settings_.replace("output", options))
             notify(tr("Textausgabe-Freigabe zurückgezogen."));
         else
@@ -1167,38 +1167,26 @@ void Window::manageTypingApps() {
     auto *apps = platform_.typingApps();
     if (!apps || busy_ || controller_.active() || outputTestActive_ || meter_)
         return;
-    if (!usesDirect() || !direct_.authorized()) {
-        notify(platform_.labels().directDenied);
-        return;
-    }
-    const auto saved = settings_.group("output").value("typingApps").toObject();
+    const auto saved = settings_.group("output").value("typingExclusions").toVariant().toStringList();
     const auto running = apps->runningApps();
     QDialog dialog(this);
-    dialog.setWindowTitle(tr("Unicode-Eingabe für Apps verwalten"));
+    dialog.setWindowTitle(tr("Apps von SendInput ausschließen"));
     dialog.setMinimumWidth(520);
     auto *layout = new QVBoxLayout(&dialog);
-    layout->addWidget(label(tr("Öffne WordCraft vor diesem Dialog. Markiere nur vertrauenswürdige Apps. "
-                               "Entferne den Haken, um eine Freigabe zurückzuziehen.")));
-    layout->addWidget(label(tr("SendInput tippt in das aktive Fenster. Die Freigabe gilt für die gesamte "
-                               "App. Interne Fokuswechsel und Passwortfelder sind nicht immer erkennbar. "
-                               "Diktiere nur im Dokument und wechsle während der Eingabe nicht das Fenster."),
-                            "notice"));
+    layout->addWidget(label(tr("Markierte Apps werden von SendInput ausgeschlossen. Öffne die gewünschte App "
+                               "vor diesem Dialog. Entferne den Haken, um die Eingabe wieder zuzulassen.")));
     auto *list = new QListWidget;
     list->setObjectName("typingApps");
     layout->addWidget(list);
-    auto paths = running.keys();
-    for (const auto &path : saved.keys())
-        if (!running.contains(path))
+    auto paths = running;
+    for (const auto &path : saved)
+        if (!paths.contains(path, Qt::CaseInsensitive))
             paths.append(path);
     for (const auto &path : paths) {
-        const auto id = running.value(path).toString(saved.value(path).toString());
-        if (id.isEmpty())
-            continue;
         auto *item = new QListWidgetItem(QDir::toNativeSeparators(path), list);
         item->setToolTip(item->text());
         item->setData(Qt::UserRole, path);
-        item->setData(Qt::UserRole + 1, id);
-        item->setCheckState(saved.value(path).toString() == id ? Qt::Checked : Qt::Unchecked);
+        item->setCheckState(saved.contains(path, Qt::CaseInsensitive) ? Qt::Checked : Qt::Unchecked);
     }
     if (!list->count())
         layout->addWidget(
@@ -1207,19 +1195,24 @@ void Window::manageTypingApps() {
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted || !direct_.authorized() || controller_.active() || busy_)
+    if (dialog.exec() != QDialog::Accepted || controller_.active() || busy_)
         return;
-    QJsonObject selected;
+    QStringList selected;
     for (int i = 0; i < list->count(); ++i) {
         const auto *item = list->item(i);
         if (item->checkState() == Qt::Checked)
-            selected.insert(item->data(Qt::UserRole).toString(), item->data(Qt::UserRole + 1).toString());
+            selected.append(item->data(Qt::UserRole).toString());
     }
-    if (!setOption("output", "typingApps", selected))
+    auto options = settings_.group("output");
+    options.remove("typingApps");
+    options["typingExclusions"] = QJsonArray::fromStringList(selected);
+    if (!settings_.replace("output", options)) {
+        notify(settings_.error());
         return;
-    apps->setGrants(selected);
+    }
+    apps->setExclusions(selected);
     outputTestRequested_ = false;
-    notify(tr("Apps mit freigegebener Unicode-Eingabe: %1").arg(selected.size()));
+    notify(tr("Von SendInput ausgeschlossene Apps: %1").arg(selected.size()));
     refreshOutput();
 }
 

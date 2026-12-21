@@ -56,7 +56,7 @@ FocusKind automationKind(HWND control, bool canvas) {
         if (hr == S_OK && password.vt == VT_BOOL && password.boolVal != VARIANT_FALSE)
             kind = FocusKind::Protected;
         else if (canvas && hr == S_OK && (password.vt == VT_BOOL || password.vt == VT_UNKNOWN)) {
-            // Only the explicitly approved opaque root may lack IsPassword.
+            // Only an eligible opaque root may lack IsPassword.
             // A separately exposed child (including an edit or dialog) is never eligible.
             CONTROLTYPEID type = 0;
             UIA_HWND handle = nullptr;
@@ -288,7 +288,7 @@ EditTarget NativeEdit::inspect() const {
         target.kind = FocusKind::Editable;
         return target;
     }
-    const auto identity = approvedCanvas(target, grants_);
+    const auto identity = eligibleCanvas(target, exclusions_);
     if (!identity.isEmpty()) {
         const auto kind = boundedProbe(reinterpret_cast<HWND>(target.control), true);
         if (kind == FocusKind::Protected)
@@ -302,7 +302,8 @@ EditTarget NativeEdit::inspect() const {
     if (target.kind != FocusKind::Editable) {
         if (target.kind == FocusKind::Unknown && target.control == target.window && target.window &&
             className(target.window) == "Window Class")
-            target.reason = QObject::tr("Prüfe unter Textausgabe die Unicode-Eingabe für diese App.");
+            target.reason =
+                QObject::tr("SendInput nicht verfügbar. Prüfe die Ausschlussliste unter Textausgabe.");
         else if (target.kind == FocusKind::Unknown && target.control)
             target.reason = QObject::tr(
                 "Kein beschreibbares Windows-Textfeld. Klicke in den Textbereich eines neuen Editor-Tabs.");
@@ -335,7 +336,8 @@ bool NativeEdit::replace(const EditTarget &target, const QString &text) {
         host.kind = FocusKind::Unknown;
         host.typingIdentity.clear();
         return typeUnicode(text, [&] {
-            return watching_ && focused() == host && approvedCanvas(host, grants_) == target.typingIdentity &&
+            return watching_ && focused() == host &&
+                   eligibleCanvas(host, exclusions_) == target.typingIdentity &&
                    boundedProbe(reinterpret_cast<HWND>(host.control), true) == FocusKind::Editable &&
                    watching_ && focused() == host;
         });

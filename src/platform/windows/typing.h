@@ -4,6 +4,6 @@
 #include <qt_windows.h>
 
 namespace ptd::windows {
-QString approvedCanvas(const EditTarget &target, const QJsonObject &grants);
+QString eligibleCanvas(const EditTarget &target, const QStringList &exclusions);
 bool typeUnicode(const QString &text, const std::function<bool()> &stillCurrent);
 } // namespace ptd::windows

@@ -1,8 +1,8 @@
 #pragma once
 #include "target.h"
 #include <QFuture>
-#include <QJsonObject>
 #include <QObject>
+#include <QStringList>
 #include <functional>
 #include <memory>
 
@@ -127,12 +127,12 @@ struct PlatformLabels {
     QString pasteActive;
     QString pasteInactive;
 };
-// App paths map to opaque installation identities. A path alone never grants access.
+// Exclusions persist across updates at the same executable path.
 class ITypingApps {
   public:
     virtual ~ITypingApps() = default;
-    virtual QJsonObject runningApps() const = 0;
-    virtual void setGrants(const QJsonObject &apps) = 0;
+    virtual QStringList runningApps() const = 0;
+    virtual void setExclusions(const QStringList &apps) = 0;
 };
 class IPlatformServices {
   public:

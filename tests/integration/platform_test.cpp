@@ -3,6 +3,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QDialog>
+#include <QJsonArray>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
@@ -192,8 +193,8 @@ int main(int argc, char **argv) {
     CHECK(ptd::Settings().group("output").value("adapter") == desktop.direct.id());
     auto *manage = window.findChild<QPushButton *>("manageTypingApps");
     auto *revoke = window.findChild<QPushButton *>("revokeOutput");
-    CHECK(manage && revoke && desktop.grants.isEmpty());
-    desktop.candidates = {{"C:/WordCraft.exe", "installation-1"}};
+    CHECK(manage && revoke && desktop.exclusions.isEmpty());
+    desktop.candidates = QStringList{"C:/WordCraft.exe"};
     auto choose = [&](bool checked, bool save) {
         bool initial = false;
         QTimer::singleShot(0, &window, [&] {
@@ -206,16 +207,19 @@ int main(int argc, char **argv) {
         manage->click();
         return initial;
     };
-    CHECK(!choose(true, false) && desktop.grants.isEmpty());
-    CHECK(!choose(true, true) && desktop.grants == desktop.candidates);
-    CHECK(ptd::Settings().group("output").value("typingApps").toObject() == desktop.grants);
-    CHECK(choose(false, true) && desktop.grants.isEmpty());
+    CHECK(!choose(true, false) && desktop.exclusions.isEmpty());
+    CHECK(!choose(true, true) && desktop.exclusions == desktop.candidates);
+    CHECK(ptd::Settings().group("output").value("typingExclusions").toArray() ==
+          QJsonArray::fromStringList(desktop.exclusions));
+    CHECK(choose(false, true) && desktop.exclusions.isEmpty());
     CHECK(!choose(true, true));
-    desktop.candidates = {{"C:/WordCraft.exe", "installation-2"}};
-    CHECK(!choose(false, true) && desktop.grants.isEmpty());
+    desktop.candidates.clear();
+    CHECK(choose(false, true) && desktop.exclusions.isEmpty());
+    desktop.candidates = QStringList{"C:/WordCraft.exe"};
     CHECK(!choose(true, true));
     revoke->click();
-    CHECK(desktop.grants.isEmpty() && !ptd::Settings().group("output").contains("typingApps"));
+    CHECK(desktop.exclusions == desktop.candidates);
+    CHECK(ptd::Settings().group("output").contains("typingExclusions"));
     ptd::test::Desktop offline;
     offline.keys.close();
     offline.paste.close();

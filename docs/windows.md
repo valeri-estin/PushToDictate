@@ -216,17 +216,21 @@ Exclusive full-screen applications may obscure the indicator.
 
 ## WordCraft and Unicode typing (experimental)
 
-1. Open a disposable WordCraft document. Under **Text output**, allow Windows
-   direct output, then choose **Manage Unicode typing for apps**.
-2. Check the full path of the trusted running editor, select it and save.
-   This grants access to the whole app. Recheck after updates. Uncheck and
-   save to remove access, or revoke direct output to clear all grants.
-3. Prepare the paste test, click inside the document and briefly hold and
-   release the global shortcut. Verify the text appears exactly once. Enable
-   automatic paste if needed. Keep the document focused until typing finishes.
-4. Test switching away and back during recording with synthetic speech.
-   Expect preview only. Check revocation and restart before using real data.
+Automatic paste uses SendInput for eligible canvas windows without a separate
+app grant. Existing automatic mode also applies after upgrading. Previous grants
+are ignored. Native controls and web fields keep their own validation paths.
 
+1. Open a disposable WordCraft document. If automatic paste is already enabled,
+   dictate with the global shortcut. Otherwise allow Windows direct output,
+   prepare the paste test and use the shortcut in the document. Confirm the
+   test only if the expected text appears exactly once.
+2. To block typing, open the editor first. Under **Text output → Exclude apps
+   from SendInput**, check the executable and save. Uncheck and save to allow
+   it again. A checked app should stay in preview for this route after restart.
+3. Switch away and back during a test recording. Expect preview only.
+
+Exclusions match the full executable path case-insensitively. They survive
+updates in place and revoking direct output. Recheck after moving an executable.
 Only eligible local winit windows appear. The app cannot reliably detect
 passwords, selection changes or internal focus moves inside a canvas. Never
 dictate into sensitive screens. SendInput can replace a selection. Windows

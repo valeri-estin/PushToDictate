@@ -78,19 +78,17 @@ int main(int argc, char **argv) {
     CHECK(pid && backend.focused().process == pid);
     const auto apps = backend.runningApps();
     QString path;
-    for (const auto &candidate : apps.keys())
+    for (const auto &candidate : apps)
         if (!candidate.compare(QDir::fromNativeSeparators(app.applicationFilePath()), Qt::CaseInsensitive))
             path = candidate;
     CHECK(!path.isEmpty());
-    CHECK(backend.inspect().typingIdentity.isEmpty());
-    backend.setGrants({{path, "stale"}});
-    CHECK(backend.inspect().typingIdentity.isEmpty());
-    backend.setGrants({{path, apps.value(path)}});
     auto target = backend.inspect();
     CHECK(target.process == pid && !target.typingIdentity.isEmpty());
-    backend.setGrants({});
+    backend.setExclusions({path.toUpper()});
+    CHECK(backend.inspect().typingIdentity.isEmpty());
     CHECK(!backend.replace(target, sample));
-    backend.setGrants({{path, apps.value(path)}});
+    backend.setExclusions({});
+    CHECK(!backend.replace(target, sample));
     target = backend.inspect();
     CHECK(target.process == pid && !target.typingIdentity.isEmpty());
     CHECK(backend.replace(target, sample));

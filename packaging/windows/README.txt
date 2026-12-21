@@ -24,9 +24,8 @@ This experimental build is unsigned. Use only a trusted archive and verify
 the SHA-256 digest from the corresponding Windows CI run.
 See LICENSE.txt and licenses/ for license texts, dependencies and source links.
 
-WordCraft (experimental): Open a blank document. Under Text output, allow
-Windows direct output, then Manage Unicode typing for apps. Verify the
-editor path, check it and save. Run Prepare paste test in the document
-before dictating. Keep the document focused. This grants app-wide access.
-Internal password fields and focus changes may be invisible to Windows.
-Uncheck the editor and save to revoke access.
+WordCraft (experimental): Automatic paste types directly in supported canvas
+windows. Keep the document focused. Internal password fields and focus
+changes may be invisible to Windows. To disable this route for an editor,
+open it, go to Text output > Exclude apps from SendInput, check its path
+and save. Recheck exclusions after moving the editor.

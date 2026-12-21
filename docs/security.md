@@ -203,13 +203,17 @@ automatic mode only for the already confirmed adapter. Switching adapters
 still requires a test. Caps Lock requires Ctrl or Alt and is handled through
 RegisterHotKey without changing the system lock state programmatically.
 
-### Explicit canvas exception
+### Automatic canvas typing
 
-Only an approved local executable path with matching volume, file ID, size
-and modification time can request Unicode SendInput. Metadata detects ordinary
-updates and does not authenticate a publisher or protect against local tampering.
+The global Windows output permission also covers eligible local winit roots.
+The opt-out list blocks SendInput by executable path at capture and dispatch.
+Existing users with automatic mode enabled inherit this behavior. Legacy grants
+are ignored. Changing the list invalidates pending targets. Moving an executable
+can bypass a path exclusion. This preference is not a security boundary against
+malicious local software. Volume, file ID, size, path and modification time
+must stay stable within a dictation. Known terminal executables are filtered.
 An opaque root can lack IsPassword. Known passwords, separately exposed children
 and failed probes block this route. Internal fields may be invisible to Windows.
 The final focus check cannot prevent focus changes during global input dispatch.
-No automatic retry, clipboard write or Enter key is allowed. Revoke grants if
-a trusted application changes behavior.
+No automatic retry, clipboard write or Enter key is allowed. Check real editors
+with disposable text and exclude sensitive applications before dictating.

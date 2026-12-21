@@ -128,11 +128,11 @@ issuing a ticket. Keep native field identity and UI Automation metadata
 inside the Windows adapter. The shared UI distinguishes a protected field
 from an unsupported one and never treats either as a successful test.
 
-## Explicit Unicode typing for opaque Windows canvases
+## Automatic Unicode typing for opaque Windows canvases
 
 WordCraft 0.21.0 uses a winit canvas without a conventional edit control.
-Expose optional app grants through ITypingApps. Select this route only at
-capture for approved top-level canvas windows. Bind the executable identity
-to the existing one-use focus ticket and invalidate tickets on grant changes.
+Expose optional SendInput exclusions through ITypingApps. Select this route only at
+capture for eligible non-excluded top-level canvases. Bind the executable identity
+to the existing one-use focus ticket and invalidate tickets on exclusion changes.
 Recheck the host, UI Automation and modifier state before one Unicode batch.
 Never retry a failed native or browser write through SendInput.

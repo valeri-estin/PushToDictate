@@ -14,16 +14,16 @@ class NativeEdit final : public EditBackend, public ITypingApps {
     std::atomic_bool watching_{false};
     std::jthread watcher_;
     bool allowed_;
-    QJsonObject grants_;
+    QStringList exclusions_;
 
   public:
     explicit NativeEdit(bool allowed) : allowed_(allowed) {}
     ~NativeEdit() override {
         stop();
     }
-    QJsonObject runningApps() const override;
-    void setGrants(const QJsonObject &apps) override {
-        grants_ = apps;
+    QStringList runningApps() const override;
+    void setExclusions(const QStringList &apps) override {
+        exclusions_ = apps;
         ++generation_;
     }
     bool watch() override;

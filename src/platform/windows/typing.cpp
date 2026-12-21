@@ -12,7 +12,7 @@ struct Application {
 };
 
 // winit 0.30 uses this class for native top-level canvas windows.
-// A class match is only a candidate, never an authorization.
+// Only the focused root can qualify after UI Automation checks.
 Application application(HWND window) {
     wchar_t name[128]{};
     if (!window || !IsWindowVisible(window) || !IsWindowEnabled(window) || GetWindow(window, GW_OWNER) ||
@@ -32,6 +32,12 @@ Application application(HWND window) {
         return {};
     const auto path = QDir::fromNativeSeparators(QString::fromWCharArray(buffer.data(), count));
     if (path.size() < 4 || path.mid(1, 2) != ":/" || !path.endsWith(".exe", Qt::CaseInsensitive))
+        return {};
+    // Some terminals also use winit. Never type into known terminal hosts.
+    static const QStringList terminals{"alacritty.exe",       "rio.exe",     "wezterm-gui.exe",
+                                       "windowsterminal.exe", "conhost.exe", "openconsole.exe",
+                                       "mintty.exe",          "kitty.exe"};
+    if (terminals.contains(path.section('/', -1), Qt::CaseInsensitive))
         return {};
     const wchar_t root[] = {buffer[0], L':', L'\\', 0};
     if (GetDriveTypeW(root) != DRIVE_FIXED)
@@ -56,7 +62,7 @@ Application application(HWND window) {
 BOOL CALLBACK collect(HWND hwnd, LPARAM data) {
     const auto app = application(hwnd);
     if (!app.identity.isEmpty())
-        reinterpret_cast<QJsonObject *>(data)->insert(app.path, app.identity);
+        reinterpret_cast<QStringList *>(data)->append(app.path);
     return TRUE;
 }
 
@@ -68,19 +74,19 @@ bool modifiersDown() {
 }
 } // namespace
 
-QJsonObject NativeEdit::runningApps() const {
-    QJsonObject result;
+QStringList NativeEdit::runningApps() const {
+    QStringList result;
     if (allowed_)
         EnumWindows(collect, reinterpret_cast<LPARAM>(&result));
+    result.removeDuplicates();
     return result;
 }
 
-QString approvedCanvas(const EditTarget &target, const QJsonObject &grants) {
-    if (grants.isEmpty() || !target.window || target.control != target.window ||
-        target.kind != FocusKind::Unknown)
+QString eligibleCanvas(const EditTarget &target, const QStringList &exclusions) {
+    if (!target.window || target.control != target.window || target.kind != FocusKind::Unknown)
         return {};
     const auto app = application(reinterpret_cast<HWND>(target.window));
-    if (app.identity.isEmpty() || grants.value(app.path).toString() != app.identity)
+    if (app.identity.isEmpty() || exclusions.contains(app.path, Qt::CaseInsensitive))
         return {};
     return app.path + "|" + app.identity;
 }

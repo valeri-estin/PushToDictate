@@ -117,15 +117,15 @@ class Desktop final : public IPlatformServices,
                       public ITypingApps {
   public:
     Desktop();
-    QJsonObject candidates, grants;
+    QStringList candidates, exclusions;
     ITypingApps *typingApps() override {
         return this;
     }
-    QJsonObject runningApps() const override {
+    QStringList runningApps() const override {
         return candidates;
     }
-    void setGrants(const QJsonObject &apps) override {
-        grants = apps;
+    void setExclusions(const QStringList &apps) override {
+        exclusions = apps;
     }
     Trigger keys;
     Guard guard;

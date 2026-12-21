@@ -342,3 +342,11 @@ persistence, revocation and text validation. Windows CI adds an isolated
 cross-process Unicode receiver with stale and revoked grant checks. Actual
 WordCraft 0.21.0 delivery and internal focus behavior require Windows 11
 verification using the procedure in windows.md.
+
+## Automatic Windows typing and optional exclusions
+
+Replace per-installation grants with case-insensitive executable path exclusions.
+The platform test checks cancellation, saving, removal with the app closed and
+retention after revoking direct output. The Windows receiver checks default
+eligibility, exclusion, stale target rejection after removal and Unicode delivery.
+Real WordCraft and internal field changes still require manual verification.
