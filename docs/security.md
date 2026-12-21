@@ -82,7 +82,7 @@ repositories change over time, so inspect package updates when a job regresses.
 
 ## Windows preview and CI
 
-The native adapter has no keyboard hook, input injection, elevated service
+The native adapter has no keyboard hook, elevated service
 or automatic clipboard write. Opt-in WinEvent hooks count focus and foreground changes without
 reading content. A one-use ticket binds the original foreground window,
 control, process, thread and focus generation. For native insertion, only explicitly unmasked,
@@ -202,3 +202,14 @@ the preview and never triggers an automatic retry. A repeat grant preserves
 automatic mode only for the already confirmed adapter. Switching adapters
 still requires a test. Caps Lock requires Ctrl or Alt and is handled through
 RegisterHotKey without changing the system lock state programmatically.
+
+### Explicit canvas exception
+
+Only an approved local executable path with matching volume, file ID, size
+and modification time can request Unicode SendInput. Metadata detects ordinary
+updates and does not authenticate a publisher or protect against local tampering.
+An opaque root can lack IsPassword. Known passwords, separately exposed children
+and failed probes block this route. Internal fields may be invisible to Windows.
+The final focus check cannot prevent focus changes during global input dispatch.
+No automatic retry, clipboard write or Enter key is allowed. Revoke grants if
+a trusted application changes behavior.

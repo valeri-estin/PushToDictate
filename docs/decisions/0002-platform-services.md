@@ -71,7 +71,7 @@ Use a separate opt-in direct adapter for eligible native Unicode edit fields.
 Check Win32 identity, editability and masking plus UI Automation password
 metadata at acquisition and commit. Foreground and focus events invalidate
 outstanding targets, even on a return to the original field. Send one
-EM_REPLACESEL to the verified handle. Never send global keystrokes or copy
+EM_REPLACESEL to the verified handle. This route never sends global keystrokes or copies
 automatically. Unsupported providers use preview. Revoke the adapter to
 disable monitoring and automatic output without changing other settings.
 
@@ -127,3 +127,12 @@ The direct output adapter can return a localized rejection reason without
 issuing a ticket. Keep native field identity and UI Automation metadata
 inside the Windows adapter. The shared UI distinguishes a protected field
 from an unsupported one and never treats either as a successful test.
+
+## Explicit Unicode typing for opaque Windows canvases
+
+WordCraft 0.21.0 uses a winit canvas without a conventional edit control.
+Expose optional app grants through ITypingApps. Select this route only at
+capture for approved top-level canvas windows. Bind the executable identity
+to the existing one-use focus ticket and invalidate tickets on grant changes.
+Recheck the host, UI Automation and modifier state before one Unicode batch.
+Never retry a failed native or browser write through SendInput.

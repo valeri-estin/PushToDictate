@@ -110,9 +110,23 @@ struct Direct final : IDirectOutput {
             ++generation;
     }
 };
-class Desktop final : public IPlatformServices, public IClipboard, public IOverlay, public IAutostart {
+class Desktop final : public IPlatformServices,
+                      public IClipboard,
+                      public IOverlay,
+                      public IAutostart,
+                      public ITypingApps {
   public:
     Desktop();
+    QJsonObject candidates, grants;
+    ITypingApps *typingApps() override {
+        return this;
+    }
+    QJsonObject runningApps() const override {
+        return candidates;
+    }
+    void setGrants(const QJsonObject &apps) override {
+        grants = apps;
+    }
     Trigger keys;
     Guard guard;
     Paste paste;

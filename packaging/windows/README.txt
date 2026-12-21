@@ -23,3 +23,10 @@ tray before replacing it. Extract updates into a fresh folder.
 This experimental build is unsigned. Use only a trusted archive and verify
 the SHA-256 digest from the corresponding Windows CI run.
 See LICENSE.txt and licenses/ for license texts, dependencies and source links.
+
+WordCraft (experimental): Open a blank document. Under Text output, allow
+Windows direct output, then Manage Unicode typing for apps. Verify the
+editor path, check it and save. Run Prepare paste test in the document
+before dictating. Keep the document focused. This grants app-wide access.
+Internal password fields and focus changes may be invisible to Windows.
+Uncheck the editor and save to revoke access.

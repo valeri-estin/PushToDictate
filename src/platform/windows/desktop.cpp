@@ -184,6 +184,9 @@ class Desktop final : public IPlatformServices, public IFocusGuard, public IClip
         labels_.diagnostics = QObject::tr("Sitzung: %1\nQt: %2\nGlobale Taste: %3\nGlobale Bindung: "
                                           "%4\nAusgabe: %5\nBackend: CPU\nModell: %6");
     }
+    ITypingApps *typingApps() override {
+        return shortcut_.available() ? &edit_ : nullptr;
+    }
     ITrigger &trigger() override {
         return shortcut_;
     }

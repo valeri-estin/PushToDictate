@@ -334,3 +334,11 @@ and translations passed. Windows CI covers Alt+CapsLock capture, saving and
 registration, tray icon contrast at three sizes, limited Edit controls,
 multiline RichEdit and browser textarea output. Actual Windows 11 Notepad,
 Brave/Pastebin, Caps Lock behavior and the taskbar need device verification.
+
+## Windows canvas output
+
+Local core, check (13 tests) and platform contract passed, including grant
+persistence, revocation and text validation. Windows CI adds an isolated
+cross-process Unicode receiver with stale and revoked grant checks. Actual
+WordCraft 0.21.0 delivery and internal focus behavior require Windows 11
+verification using the procedure in windows.md.

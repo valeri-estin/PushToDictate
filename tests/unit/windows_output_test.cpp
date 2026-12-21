@@ -28,6 +28,11 @@ struct Backend final : EditBackend {
     }
 };
 int main() {
+    CHECK(typingText(u"Grüße 😀") == "Grüße 😀");
+    CHECK(typingText(u"eins\r\nzwei\tdrei") == "eins zwei drei");
+    CHECK(typingText(u"bad\x1b").isEmpty());
+    CHECK(typingText(QString(4097, 'a')).isEmpty());
+    CHECK(typingText(QString(1, QChar(0xd800))).isEmpty());
     Backend backend;
     DirectOutput output(backend);
     const QString text = "Grüße";
@@ -52,6 +57,10 @@ int main() {
         --(backend.field.*part);
         CHECK(output.commit(ticket, text) == CommitResult::Rejected);
     }
+    backend.field.typingIdentity = "approved";
+    auto app = output.acquire();
+    backend.field.typingIdentity.clear();
+    CHECK(output.commit(app, text) == CommitResult::Rejected);
     backend.field.runtimeId = {42, 3, 5};
     auto web = output.acquire();
     backend.field.runtimeId.last() = 6;

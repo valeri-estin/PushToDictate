@@ -1,4 +1,5 @@
 #include "edit.h"
+#include "typing.h"
 #include "web.h"
 #include <chrono>
 #include <future>
@@ -41,7 +42,7 @@ bool matchesControl(IUIAutomation *client, IUIAutomationElement *element, HWND c
     return result == S_OK && same;
 }
 
-FocusKind automationKind(HWND control) {
+FocusKind automationKind(HWND control, bool canvas) {
     IUIAutomation *client = nullptr;
     if (FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER,
                                 __uuidof(IUIAutomation), reinterpret_cast<void **>(&client))))
@@ -51,16 +52,28 @@ FocusKind automationKind(HWND control) {
     if (SUCCEEDED(client->GetFocusedElement(&element)) && element) {
         VARIANT password{};
         BOOL focused = FALSE, enabled = FALSE;
-        // Do not accept the provider's default false when IsPassword is unsupported.
-        if (element->GetCurrentPropertyValueEx(UIA_IsPasswordPropertyId, TRUE, &password) == S_OK &&
-            password.vt == VT_BOOL) {
-            if (password.boolVal != VARIANT_FALSE)
-                kind = FocusKind::Protected;
-            else if (matchesControl(client, element, control) &&
-                     element->get_CurrentHasKeyboardFocus(&focused) == S_OK && focused &&
-                     element->get_CurrentIsEnabled(&enabled) == S_OK && enabled)
+        const auto hr = element->GetCurrentPropertyValueEx(UIA_IsPasswordPropertyId, TRUE, &password);
+        if (hr == S_OK && password.vt == VT_BOOL && password.boolVal != VARIANT_FALSE)
+            kind = FocusKind::Protected;
+        else if (canvas && hr == S_OK && (password.vt == VT_BOOL || password.vt == VT_UNKNOWN)) {
+            // Only the explicitly approved opaque root may lack IsPassword.
+            // A separately exposed child (including an edit or dialog) is never eligible.
+            CONTROLTYPEID type = 0;
+            UIA_HWND handle = nullptr;
+            int pid = 0;
+            DWORD owner = 0;
+            if (GetWindowThreadProcessId(control, &owner) && element->get_CurrentProcessId(&pid) == S_OK &&
+                DWORD(pid) == owner && element->get_CurrentNativeWindowHandle(&handle) == S_OK &&
+                handle == control && element->get_CurrentControlType(&type) == S_OK &&
+                (type == UIA_WindowControlTypeId || type == UIA_PaneControlTypeId ||
+                 type == UIA_CustomControlTypeId || type == UIA_DocumentControlTypeId) &&
+                element->get_CurrentIsEnabled(&enabled) == S_OK && enabled)
                 kind = FocusKind::Editable;
-        }
+        } else if (!canvas && hr == S_OK && password.vt == VT_BOOL &&
+                   matchesControl(client, element, control) &&
+                   element->get_CurrentHasKeyboardFocus(&focused) == S_OK && focused &&
+                   element->get_CurrentIsEnabled(&enabled) == S_OK && enabled)
+            kind = FocusKind::Editable;
         VariantClear(&password);
         element->Release();
     }
@@ -70,17 +83,17 @@ FocusKind automationKind(HWND control) {
 
 // A stalled third-party provider must not freeze the UI or accumulate workers.
 // A late result has no access to the application, the ticket or any dictation.
-FocusKind boundedProbe(HWND control) {
+FocusKind boundedProbe(HWND control, bool canvas = false) {
     static std::atomic_flag running;
     if (running.test_and_set())
         return FocusKind::Unknown;
     std::promise<FocusKind> promise;
     auto result = promise.get_future();
     try {
-        std::thread([control, reply = std::move(promise)]() mutable {
+        std::thread([control, canvas, reply = std::move(promise)]() mutable {
             auto kind = FocusKind::Unknown;
             if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
-                kind = automationKind(control);
+                kind = automationKind(control, canvas);
                 CoUninitialize();
             }
             running.clear();
@@ -275,8 +288,22 @@ EditTarget NativeEdit::inspect() const {
         target.kind = FocusKind::Editable;
         return target;
     }
+    const auto identity = approvedCanvas(target, grants_);
+    if (!identity.isEmpty()) {
+        const auto kind = boundedProbe(reinterpret_cast<HWND>(target.control), true);
+        if (kind == FocusKind::Protected)
+            return {kind};
+        if (kind != FocusKind::Editable || !watching_ || focused() != target)
+            return {};
+        target.kind = kind;
+        target.typingIdentity = identity;
+        return target;
+    }
     if (target.kind != FocusKind::Editable) {
-        if (target.kind == FocusKind::Unknown && target.control)
+        if (target.kind == FocusKind::Unknown && target.control == target.window && target.window &&
+            className(target.window) == "Window Class")
+            target.reason = QObject::tr("Prüfe unter Textausgabe die Unicode-Eingabe für diese App.");
+        else if (target.kind == FocusKind::Unknown && target.control)
             target.reason = QObject::tr(
                 "Kein beschreibbares Windows-Textfeld. Klicke in den Textbereich eines neuen Editor-Tabs.");
         return target;
@@ -303,6 +330,16 @@ EditTarget NativeEdit::inspect() const {
 bool NativeEdit::replace(const EditTarget &target, const QString &text) {
     if (!watching_ || target.kind != FocusKind::Editable)
         return false;
+    if (!target.typingIdentity.isEmpty()) {
+        auto host = target;
+        host.kind = FocusKind::Unknown;
+        host.typingIdentity.clear();
+        return typeUnicode(text, [&] {
+            return watching_ && focused() == host && approvedCanvas(host, grants_) == target.typingIdentity &&
+                   boundedProbe(reinterpret_cast<HWND>(host.control), true) == FocusKind::Editable &&
+                   watching_ && focused() == host;
+        });
+    }
     if (!target.runtimeId.isEmpty()) {
         auto host = target;
         host.runtimeId.clear();

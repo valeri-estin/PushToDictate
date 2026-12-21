@@ -4,6 +4,21 @@
 #include <utility>
 
 namespace ptd::windows {
+// Send only printable UTF-16. Never synthesize Enter, Tab or shortcut keys.
+inline QString typingText(QStringView text) {
+    if (text.isEmpty() || text.size() > 4096 || !text.isValidUtf16())
+        return {};
+    QString result = text.toString();
+    result.replace("\r\n", " ");
+    for (auto &ch : result) {
+        if (ch == '\n' || ch == '\r' || ch == '\t' || ch == QChar::LineSeparator ||
+            ch == QChar::ParagraphSeparator)
+            ch = ' ';
+        else if (ch.category() == QChar::Other_Control)
+            return {};
+    }
+    return result;
+}
 struct WebCaret {
     qsizetype offset = -1;
     QByteArray digest;
@@ -20,6 +35,7 @@ struct EditTarget {
     WebCaret caret;
     QString reason;
     std::uint64_t controlThread = 0;
+    QString typingIdentity;
     bool operator==(const EditTarget &) const = default;
 };
 

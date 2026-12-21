@@ -38,6 +38,7 @@ class Window : public QMainWindow {
   private:
     void setupUi();
     void setupTray();
+    void manageTypingApps();
     void notify(const QString &text);
     void refresh();
     void begin(bool internal);

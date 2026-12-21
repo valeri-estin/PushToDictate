@@ -2,7 +2,9 @@
 #include "ui/window.h"
 #include <QApplication>
 #include <QCheckBox>
+#include <QDialog>
 #include <QLabel>
+#include <QListWidget>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QTextEdit>
@@ -188,6 +190,32 @@ int main(int argc, char **argv) {
     direct->click();
     CHECK(ptd::Settings().group("output").value("mode") == "automatic");
     CHECK(ptd::Settings().group("output").value("adapter") == desktop.direct.id());
+    auto *manage = window.findChild<QPushButton *>("manageTypingApps");
+    auto *revoke = window.findChild<QPushButton *>("revokeOutput");
+    CHECK(manage && revoke && desktop.grants.isEmpty());
+    desktop.candidates = {{"C:/WordCraft.exe", "installation-1"}};
+    auto choose = [&](bool checked, bool save) {
+        bool initial = false;
+        QTimer::singleShot(0, &window, [&] {
+            auto *dialog = qobject_cast<QDialog *>(app.activeModalWidget());
+            auto *list = dialog->findChild<QListWidget *>("typingApps");
+            initial = list->item(0)->checkState() == Qt::Checked;
+            list->item(0)->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
+            save ? dialog->accept() : dialog->reject();
+        });
+        manage->click();
+        return initial;
+    };
+    CHECK(!choose(true, false) && desktop.grants.isEmpty());
+    CHECK(!choose(true, true) && desktop.grants == desktop.candidates);
+    CHECK(ptd::Settings().group("output").value("typingApps").toObject() == desktop.grants);
+    CHECK(choose(false, true) && desktop.grants.isEmpty());
+    CHECK(!choose(true, true));
+    desktop.candidates = {{"C:/WordCraft.exe", "installation-2"}};
+    CHECK(!choose(false, true) && desktop.grants.isEmpty());
+    CHECK(!choose(true, true));
+    revoke->click();
+    CHECK(desktop.grants.isEmpty() && !ptd::Settings().group("output").contains("typingApps"));
     ptd::test::Desktop offline;
     offline.keys.close();
     offline.paste.close();

@@ -140,7 +140,7 @@ the VS Code editor and apps lacking required metadata are not supported
 targets. Password fields are blocked when identified. Unrecognized or
 uncertain fields use preview. Treat web sites as recipients of anything
 inserted, including synthetic tests. Never test a login form with real data.
-Use **Revoke permission** to stop automatic output on both routes.
+Use **Revoke permission** to stop automatic output on all routes.
 
 ## Login and system tray
 
@@ -213,3 +213,24 @@ caret stays in place and the meter follows your voice. Repeat on each display
 at its normal scaling. Check that cancellation and session lock clear the
 indicator. If rendering fails, use the main window or tray until the next launch.
 Exclusive full-screen applications may obscure the indicator.
+
+## WordCraft and Unicode typing (experimental)
+
+1. Open a disposable WordCraft document. Under **Text output**, allow Windows
+   direct output, then choose **Manage Unicode typing for apps**.
+2. Check the full path of the trusted running editor, select it and save.
+   This grants access to the whole app. Recheck after updates. Uncheck and
+   save to remove access, or revoke direct output to clear all grants.
+3. Prepare the paste test, click inside the document and briefly hold and
+   release the global shortcut. Verify the text appears exactly once. Enable
+   automatic paste if needed. Keep the document focused until typing finishes.
+4. Test switching away and back during recording with synthetic speech.
+   Expect preview only. Check revocation and restart before using real data.
+
+Only eligible local winit windows appear. The app cannot reliably detect
+passwords, selection changes or internal focus moves inside a canvas. Never
+dictate into sensitive screens. SendInput can replace a selection. Windows
+may redirect queued keys if focus moves or block them across privilege
+levels. A request does not confirm delivery. Inspect the document before
+repeating it. Line breaks and tabs become spaces. The limit is 4096 UTF-16
+units. The clipboard remains untouched.

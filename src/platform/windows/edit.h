@@ -9,16 +9,22 @@ namespace ptd::windows {
 FocusKind nativeKind(HWND control);
 bool insertNative(HWND control, const QString &text, const std::function<bool()> &stillCurrent);
 
-class NativeEdit final : public EditBackend {
+class NativeEdit final : public EditBackend, public ITypingApps {
     std::atomic_uint64_t generation_{1};
     std::atomic_bool watching_{false};
     std::jthread watcher_;
     bool allowed_;
+    QJsonObject grants_;
 
   public:
     explicit NativeEdit(bool allowed) : allowed_(allowed) {}
     ~NativeEdit() override {
         stop();
+    }
+    QJsonObject runningApps() const override;
+    void setGrants(const QJsonObject &apps) override {
+        grants_ = apps;
+        ++generation_;
     }
     bool watch() override;
     void stop() override;

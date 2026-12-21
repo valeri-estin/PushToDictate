@@ -71,6 +71,11 @@ jobs:
       - name: Verify native edit focus and delivery across processes
         shell: msys2 {0}
         run: timeout 25s ./build/windows_test.exe --native-output
+      - name: Verify opt-in Unicode typing into a disposable canvas
+        shell: msys2 {0}
+        env:
+          PTD_CI_TYPING_TEST: "1"
+        run: timeout 30s ./build/windows_typing_test.exe
       - name: Verify native overlay placement, focus and click-through
         shell: msys2 {0}
         run: |
