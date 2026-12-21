@@ -106,6 +106,7 @@ def build(stage, prefix):
     licenses(prefix, [translation, *plugins, *sorted(dlls)], stage / "licenses")
     shutil.copyfile("LICENSE", stage / "LICENSE.txt")
     shutil.copyfile("packaging/windows/README.txt", stage / "README.txt")
+    shutil.copyfile("packaging/windows/Paste-test.html", stage / "Paste-test.html")
 
 
 def main():

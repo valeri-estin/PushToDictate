@@ -14,5 +14,6 @@ struct FocusSnapshot {
 struct DirectTarget {
     FocusKind kind = FocusKind::Unknown;
     QString ticket;
+    QString reason; // Localized rejection only, never field contents or titles.
 };
 } // namespace ptd

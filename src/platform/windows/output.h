@@ -18,6 +18,8 @@ struct EditTarget {
     // Virtual fields share one native handle. Bind the entire UIA runtime ID.
     QList<int> runtimeId;
     WebCaret caret;
+    QString reason;
+    std::uint64_t controlThread = 0;
     bool operator==(const EditTarget &) const = default;
 };
 
@@ -66,7 +68,7 @@ class DirectOutput final : public IDirectOutput {
         initial_ = backend_.inspect();
         if (initial_.kind == FocusKind::Editable)
             ticket_ = QUuid::createUuid().toString(QUuid::Id128);
-        return {initial_.kind, ticket_};
+        return {initial_.kind, ticket_, initial_.reason};
     }
     CommitResult commit(const DirectTarget &target, const QString &text) const override {
         if (!active_ || target.kind != FocusKind::Editable || ticket_.isEmpty() || target.ticket != ticket_)

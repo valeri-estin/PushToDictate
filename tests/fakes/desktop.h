@@ -78,6 +78,7 @@ struct Direct final : IDirectOutput {
     mutable int requests = 0;
     mutable int generation = 0;
     bool granted = false;
+    FocusKind targetKind = FocusKind::Editable;
     CommitResult result = CommitResult::Requested;
     QString id() const override {
         return "fixture-direct";
@@ -93,6 +94,8 @@ struct Direct final : IDirectOutput {
         ++generation;
     }
     DirectTarget acquire() const override {
+        if (targetKind != FocusKind::Editable)
+            return {targetKind, {}, "field unavailable"};
         return {FocusKind::Editable, QString::number(++generation)};
     }
     CommitResult commit(const DirectTarget &target, const QString &) const override {

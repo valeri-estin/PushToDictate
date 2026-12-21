@@ -131,10 +131,26 @@ int main(int argc, char **argv) {
     CHECK(ptd::Settings().group("output").value("mode") == "preview");
     enable->click();
     CHECK(ptd::Settings().group("output").value("mode") == "automatic");
+    desktop.keys.connected = false;
+    emit key.connectionChanged();
     direct->click();
+    CHECK(!prepare->isEnabled());
+    desktop.keys.connected = true;
+    emit key.connectionChanged();
     CHECK(!enable->isEnabled() && prepare->isEnabled());
     CHECK(ptd::Settings().group("output").value("mode") == "preview");
     CHECK(ptd::Settings().group("output").value("adapter") == desktop.direct.id());
+    auto *status = window.findChild<QLabel *>("statusMessage");
+    CHECK(status);
+    for (const auto kind : {ptd::FocusKind::Unknown, ptd::FocusKind::Protected}) {
+        desktop.direct.targetKind = kind;
+        prepare->click();
+        emit key.pressed();
+        emit key.released();
+        CHECK(!enable->isEnabled() && desktop.direct.requests == 0);
+        CHECK(status->text() == (kind == ptd::FocusKind::Protected ? "protected" : "field unavailable"));
+    }
+    desktop.direct.targetKind = ptd::FocusKind::Editable;
     prepare->click();
     emit key.pressed();
     desktop.direct.result = ptd::CommitResult::Rejected;

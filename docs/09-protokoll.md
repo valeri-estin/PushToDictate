@@ -313,3 +313,14 @@ timed out after its second insertion. Electron passed. Run the ZIP probe before
 browser verification and keep upload after all checks. The browser test now
 pumps queued events and gives each successful transition a separate bounded
 deadline. All focus, caret, selection and password assertions still apply.
+
+### Windows paste-test field detection
+
+The platform contract reproduced stale availability after binding the
+shortcut after direct authorization. The corrected contract passes in the
+13-test Debian suite. It also checks that unknown and protected targets
+show distinct messages without a write or an enabled confirmation button.
+Core, archive policy, translations, formatting and workflow syntax passed.
+The native CI test exercises an isolated Windows Edit child across processes.
+The actual Windows 11 Notepad provider and Brave configuration remain device
+checks. Test a new document and Paste-test.html, not the browser address bar.

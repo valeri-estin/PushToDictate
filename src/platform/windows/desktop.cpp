@@ -172,8 +172,8 @@ class Desktop final : public IPlatformServices, public IFocusGuard, public IClip
         labels_.directDisconnected = QObject::tr(" · Windows-Ausgabe gesperrt");
         labels_.protectedRecording = QObject::tr("Geschütztes Eingabefeld. Aufnahme verworfen.");
         labels_.directDenied = QObject::tr("Windows-Ausgabe nicht freigegeben. Text bleibt in der Vorschau.");
-        labels_.directNoTarget =
-            QObject::tr("Kein unterstütztes Windows-Textfeld erkannt. Text bleibt in der Vorschau.");
+        labels_.directNoTarget = QObject::tr(
+            "Kein stabiler externer Fokus. Klicke ins Zielfeld und warte kurz vor dem Tastendruck.");
         labels_.directProtected = QObject::tr("Geschütztes Eingabefeld. Ergebnis verworfen.");
         labels_.directUnconfirmed =
             QObject::tr("Fokus geändert oder Ausgabe unbestätigt. Prüfe das Feld vor einer Wiederholung.");

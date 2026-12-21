@@ -457,6 +457,7 @@ void Window::setupUi() {
     pages_ = new QStackedWidget;
     content->addWidget(pages_, 1);
     message_ = label(tr("Wähle ein Mikrofon und importiere ein Modell."), "notice");
+    message_->setObjectName("statusMessage");
     content->addWidget(message_);
     const QStringList names = {tr("Diktat"),         tr("Verlauf"), tr("Modelle"),     tr("Wörterbuch"),
                                tr("Tastenbelegung"), tr("Audio"),   tr("Textausgabe"), tr("Allgemein"),
@@ -1211,7 +1212,6 @@ void Window::refresh() {
         pages_->widget(i)->setEnabled(!active && !busy_ && !meter_);
     refreshModelControls();
     refreshTrigger();
-    refreshOutput();
     const auto language = displayLanguage(settings_.group("speech"));
     languages_->setText(language + " ▾");
     modelLanguages_->setText(language + " ▾");
@@ -1256,6 +1256,7 @@ void Window::refreshTrigger() {
     bindShortcut_->setEnabled(support_.shortcuts.supported && editable && !trigger_.pending() &&
                               !shortcutTestActive_ && !shortcutTestPressed_);
     testShortcut_->setEnabled(editable && trigger_.bound() && !shortcutTestActive_ && !shortcutTestPressed_);
+    refreshOutput();
 }
 bool Window::setOption(const QString &group, const QString &key, const QJsonValue &value) {
     if (controller_.active() || busy_) {
@@ -1753,8 +1754,11 @@ Window::Delivery Window::attemptPaste(const QString &text, const FocusSnapshot &
 Window::Delivery Window::attemptDirect(const QString &text, const DirectTarget &target) {
     if (!direct_.authorized())
         return {CommitResult::Rejected, platform_.labels().directDenied};
+    if (target.kind == FocusKind::Protected)
+        return {CommitResult::Protected, platform_.labels().directProtected};
     if (target.kind != FocusKind::Editable)
-        return {CommitResult::Rejected, platform_.labels().directNoTarget};
+        return {CommitResult::Rejected,
+                target.reason.isEmpty() ? platform_.labels().directNoTarget : target.reason};
     const auto result = direct_.commit(target, text);
     if (result == CommitResult::Protected) {
         return {CommitResult::Protected, platform_.labels().directProtected};

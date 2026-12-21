@@ -8,6 +8,10 @@ Select a speech model in Models. Download one explicitly or import a trusted
 local model. Model weights are not included. Choose a microphone in Audio
 and configure a global shortcut. Preview is the safe starting mode.
 
+For the paste test, open Paste-test.html in a browser. Click Prepare paste
+test in the app, then click the empty field on the page and briefly hold
+and release the shortcut. The browser address bar is not a supported field.
+
 A Windows installation with Media Foundation is required for the native
 multimedia backend. Windows N editions may need the Media Feature Pack.
 

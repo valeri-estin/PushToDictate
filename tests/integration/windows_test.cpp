@@ -3,8 +3,12 @@
 #include "ui/window.h"
 #include <QApplication>
 #include <QCheckBox>
+#include <QElapsedTimer>
+#include <QProcess>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QTextEdit>
+#include <QThread>
 #include <QUuid>
 #include <cstdio>
 
@@ -19,6 +23,64 @@
 int main(int argc, char **argv) {
     QApplication app(argc, argv);
     app.setApplicationName("PTD-Windows-Test-" + QUuid::createUuid().toString(QUuid::Id128));
+    if (app.arguments().contains("--edit-child")) {
+        QWidget host;
+        host.resize(360, 100);
+        host.setWindowTitle("PTD isolated editor");
+        auto hwnd = reinterpret_cast<HWND>(host.winId());
+        HWND field = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, 10,
+                                     10, 330, 40, hwnd, nullptr, GetModuleHandleW(nullptr), nullptr);
+        CHECK(field);
+        host.show();
+        QTimer::singleShot(100, &host, [=] {
+            SetForegroundWindow(hwnd);
+            SetFocus(field);
+        });
+        QTimer verify;
+        QObject::connect(&verify, &QTimer::timeout, &host, [&] {
+            wchar_t data[32]{};
+            GetWindowTextW(field, data, 32);
+            if (QString::fromWCharArray(data) == "Grüße")
+                app.exit(0);
+        });
+        verify.start(50);
+        QTimer::singleShot(15000, &host, [&] { app.exit(1); });
+        return app.exec();
+    }
+    if (app.arguments().contains("--native-output")) {
+        ptd::windows::NativeEdit backend(true);
+        CHECK(backend.watch());
+        QProcess child;
+        child.start(app.applicationFilePath(), QStringList{"--edit-child"});
+        CHECK(child.waitForStarted());
+        auto cleanup = qScopeGuard([&] {
+            if (child.state() != QProcess::NotRunning) {
+                child.kill();
+                child.waitForFinished();
+            }
+        });
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < 10000) {
+            app.processEvents();
+            QThread::msleep(150);
+            const auto focused = backend.focused();
+            if (focused.process != static_cast<DWORD>(child.processId()) ||
+                focused.kind != ptd::FocusKind::Editable)
+                continue;
+            const auto target = backend.inspect();
+            if (target != focused || backend.inspect() != target)
+                continue;
+            // Only the disposable child's exact field can receive one synthetic write.
+            CHECK(backend.replace(target, "Grüße"));
+            CHECK(child.waitForFinished(3000) && child.exitStatus() == QProcess::NormalExit &&
+                  child.exitCode() == 0);
+            std::puts("::notice::Verified native Windows output across processes.");
+            return 0;
+        }
+        std::puts("::error::Isolated native edit focus or UI Automation verification failed.");
+        return 1;
+    }
     if (app.arguments().contains("--tray")) {
         auto desktop = ptd::PlatformFactory::create();
         ptd::Window window(*desktop);

@@ -75,7 +75,10 @@ the extracted directory. This leaves profile data intact.
 
 ## Optional automatic output
 
-1. Under **Text output**, select **Allow Windows direct output**.
+1. Open a new blank Notepad document or open **Paste-test.html** from the
+   extracted ZIP in Brave, Chrome or Edge. Use the actual document or web
+   input, never the address bar. The local page has no script or network
+   access. Under **Text output**, select **Allow Windows direct output**.
 2. Select **Prepare paste test** and focus an empty, disposable supported
    text field within 30 seconds. Hold the selected shortcut briefly and
    release its main key. The test uses fixed Unicode text without a microphone.
@@ -86,6 +89,21 @@ the extracted directory. This leaves profile data intact.
    Native Edit and RichEdit insertion replaces the selection or inserts at the caret.
    Check the destination manually after an ambiguous timeout. Never retry
    automatically. After a session lock, reauthorize the output if needed.
+
+### If the paste test does not insert text
+
+- If **Prepare paste test** is disabled, verify that the global shortcut
+  is bound and that direct output is allowed. Either setup order works.
+- Click the document area of a new Notepad tab, wait for focus to settle
+  and hold the shortcut briefly. Do not select text or switch windows.
+- If Windows cannot confirm focus, identity or password status, the test
+  stays unconfirmed. Try the empty field on **Paste-test.html** instead.
+  Never confirm unless the test phrase appeared exactly once. Passing in
+  one editor does not authorize an unsupported field in another.
+- A real Windows 11 Notepad build may expose different accessibility
+  metadata from classic Edit controls. The desktop CI checks an isolated
+  native Edit child and Chrome/Electron fixtures, not a local Notepad or
+  Brave installation.
 
 ### Browser and Electron fields
 

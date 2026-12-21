@@ -122,3 +122,8 @@ record supplying MSYS2 packages. A relative qt.conf locates the packaged
 plugins. The installer, model selection and Windows profile storage remain
 independent of this ZIP. Keep the Windows GUI subsystem so launching from
 Explorer or at sign-in does not open a console.
+
+The direct output adapter can return a localized rejection reason without
+issuing a ticket. Keep native field identity and UI Automation metadata
+inside the Windows adapter. The shared UI distinguishes a protected field
+from an unsupported one and never treats either as a successful test.

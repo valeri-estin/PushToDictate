@@ -1,4 +1,9 @@
 {
+  "Klicke in ein normales Textfeld auf der Webseite. Die Adressleiste wird nicht unterstützt.": "Click a plain text field on the web page. The address bar is not supported.",
+  "Webfeld nicht eindeutig bearbeitbar. Teste ein leeres Textfeld ohne Markierung.": "Cannot verify this web field. Try an empty input without a selection.",
+  "Kein beschreibbares Windows-Textfeld. Klicke in den Textbereich eines neuen Editor-Tabs.": "No writable Windows text field. Click in the document area of a new Notepad tab.",
+  "Fokus während der Feldprüfung geändert. Warte kurz und starte den Test erneut.": "Focus changed during the field check. Wait a moment and try the test again.",
+  "Windows konnte Feldidentität oder Passwortschutz nicht bestätigen. Teste ein normales Webseiten-Textfeld.": "Windows could not verify the field identity or password status. Try a plain text field on a web page.",
   "Modell bereits vorhanden.": "Model already installed.",
   "Nicht genügend Speicherplatz.": "Not enough disk space.",
   "Download-Weiterleitung nicht zugelassen.": "Download redirect blocked.",
@@ -319,7 +324,7 @@
   " · Windows-Ausgabe bereit": " · Windows output ready",
   " · Windows-Ausgabe gesperrt": " · Windows output locked",
   "Windows-Ausgabe nicht freigegeben. Text bleibt in der Vorschau.": "Windows output not authorized. Text stays in preview.",
-  "Kein unterstütztes Windows-Textfeld erkannt. Text bleibt in der Vorschau.": "No supported Windows text field detected. Text stays in preview.",
+  "Kein stabiler externer Fokus. Klicke ins Zielfeld und warte kurz vor dem Tastendruck.": "No stable external focus. Click the target field and wait a moment before pressing the shortcut.",
   "Fokus geändert oder Ausgabe unbestätigt. Prüfe das Feld vor einer Wiederholung.": "Focus changed or output unconfirmed. Check the field before retrying.",
   "Windows · direkte Ausgabe bereit": "Windows · direct output ready",
   "Windows · direkte Ausgabe gesperrt": "Windows · direct output locked",

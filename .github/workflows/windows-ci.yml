@@ -68,6 +68,9 @@ jobs:
             grep "Failed at line" tray-test.log | sed "s/^/::error::/" || true
             exit 1
           fi
+      - name: Verify native edit focus and delivery across processes
+        shell: msys2 {0}
+        run: timeout 25s ./build/windows_test.exe --native-output
       - name: Verify native overlay placement, focus and click-through
         shell: msys2 {0}
         run: |

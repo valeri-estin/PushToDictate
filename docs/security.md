@@ -179,3 +179,14 @@ and tied to a CI run. Its checksum detects mismatches but cannot authenticate
 a compromised build. Extract only to a trusted fresh folder. Verify on a clean
 Windows machine and audit redistribution notices and corresponding source
 availability before a public release.
+
+### Windows paste-test target recognition
+
+For an attached editor thread, both GUI queues must identify the same active
+window and child. Capture both thread IDs and require the same process, root
+window, visibility and focus generation. If a focused UI Automation element
+has no native handle, CompareElements must establish identity with the element
+obtained from the exact native control. A conflicting handle is rejected.
+Explicit password, writable and enabled checks still apply. Rejections show
+only localized category messages. The portable test page is static and has a
+restrictive content security policy. Browser address bars remain excluded.

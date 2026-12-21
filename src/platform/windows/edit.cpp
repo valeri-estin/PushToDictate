@@ -26,6 +26,21 @@ bool browser(const EditTarget &host) {
            webHost(className(host.window), className(host.control));
 }
 
+// A RichEdit provider can expose a virtual focused element without a native
+// handle. Require UI Automation to prove identity with the captured HWND.
+bool matchesControl(IUIAutomation *client, IUIAutomationElement *element, HWND control) {
+    UIA_HWND handle = nullptr;
+    if (element->get_CurrentNativeWindowHandle(&handle) == S_OK && handle)
+        return handle == control;
+    IUIAutomationElement *native = nullptr;
+    if (client->ElementFromHandle(control, &native) != S_OK || !native)
+        return false;
+    BOOL same = FALSE;
+    const auto result = client->CompareElements(element, native, &same);
+    native->Release();
+    return result == S_OK && same;
+}
+
 FocusKind automationKind(HWND control) {
     IUIAutomation *client = nullptr;
     if (FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER,
@@ -35,14 +50,13 @@ FocusKind automationKind(HWND control) {
     FocusKind kind = FocusKind::Unknown;
     if (SUCCEEDED(client->GetFocusedElement(&element)) && element) {
         VARIANT password{};
-        UIA_HWND handle = nullptr;
         BOOL focused = FALSE, enabled = FALSE;
         // Do not accept the provider's default false when IsPassword is unsupported.
         if (element->GetCurrentPropertyValueEx(UIA_IsPasswordPropertyId, TRUE, &password) == S_OK &&
             password.vt == VT_BOOL) {
             if (password.boolVal != VARIANT_FALSE)
                 kind = FocusKind::Protected;
-            else if (element->get_CurrentNativeWindowHandle(&handle) == S_OK && handle == control &&
+            else if (matchesControl(client, element, control) &&
                      element->get_CurrentHasKeyboardFocus(&focused) == S_OK && focused &&
                      element->get_CurrentIsEnabled(&enabled) == S_OK && enabled)
                 kind = FocusKind::Editable;
@@ -91,7 +105,8 @@ FocusKind nativeKind(HWND control) {
     if (!GetClassNameW(control, name, 64) || !IsWindowUnicode(control))
         return FocusKind::Unknown;
     const auto type = QString::fromWCharArray(name).toLower();
-    if (type != "edit" && type != "richedit20w" && type != "richedit50w" && type != "richeditd2dpt")
+    if (type != "edit" && type != "richedit20w" && type != "richedit50w" && type != "richeditd2dpt" &&
+        type != "richeditd2d")
         return FocusKind::Unknown;
     const auto style = GetWindowLongPtrW(control, GWL_STYLE);
     if (style & ES_PASSWORD)
@@ -176,9 +191,22 @@ EditTarget NativeEdit::focused() const {
     if (!window || !thread || !process || process == GetCurrentProcessId() ||
         !GetGUIThreadInfo(thread, &info) || info.hwndActive != window || !info.hwndFocus ||
         info.flags & (GUI_INMENUMODE | GUI_INMOVESIZE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE) ||
-        GetAncestor(info.hwndFocus, GA_ROOT) != window || !IsWindowVisible(info.hwndFocus) ||
-        GetWindowThreadProcessId(info.hwndFocus, nullptr) != thread)
+        GetAncestor(info.hwndFocus, GA_ROOT) != window || !IsWindowVisible(info.hwndFocus))
         return {};
+    DWORD owner = 0;
+    const DWORD controlThread = GetWindowThreadProcessId(info.hwndFocus, &owner);
+    if (!controlThread || owner != process)
+        return {};
+    // A hosted editor may run on another attached UI thread. Both input
+    // queues must agree on the exact active window and focused child.
+    if (controlThread != thread) {
+        GUITHREADINFO child{};
+        child.cbSize = sizeof(child);
+        if (!GetGUIThreadInfo(controlThread, &child) || child.hwndActive != window ||
+            child.hwndFocus != info.hwndFocus ||
+            child.flags & (GUI_INMENUMODE | GUI_INMOVESIZE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE))
+            return {};
+    }
     auto kind = nativeKind(info.hwndFocus);
     GUITHREADINFO latest{};
     latest.cbSize = sizeof(latest);
@@ -190,7 +218,11 @@ EditTarget NativeEdit::focused() const {
             reinterpret_cast<std::uintptr_t>(info.hwndFocus),
             process,
             thread,
-            generation};
+            generation,
+            {},
+            {},
+            {},
+            controlThread};
 }
 EditTarget NativeEdit::inspect() const {
     if (!watching_)
@@ -200,22 +232,46 @@ EditTarget NativeEdit::inspect() const {
         const auto field = inspectWeb(target);
         if (field.kind() == FocusKind::Protected)
             return {FocusKind::Protected};
-        if (field.kind() != FocusKind::Editable || focused() != target || !watching_)
+        if (field.kind() != FocusKind::Editable) {
+            target.reason =
+                !field.inDocument
+                    ? QObject::tr("Klicke in ein normales Textfeld auf der Webseite. Die Adressleiste wird "
+                                  "nicht unterstützt.")
+                    : QObject::tr(
+                          "Webfeld nicht eindeutig bearbeitbar. Teste ein leeres Textfeld ohne Markierung.");
+            return target;
+        }
+        if (focused() != target || !watching_)
             return {};
         target.runtimeId = field.runtimeId;
         target.caret = field.caret;
         target.kind = FocusKind::Editable;
         return target;
     }
-    if (target.kind != FocusKind::Editable)
+    if (target.kind != FocusKind::Editable) {
+        if (target.kind == FocusKind::Unknown && target.control)
+            target.reason = QObject::tr(
+                "Kein beschreibbares Windows-Textfeld. Klicke in den Textbereich eines neuen Editor-Tabs.");
         return target;
+    }
     auto kind = boundedProbe(reinterpret_cast<HWND>(target.control));
     if (kind == FocusKind::Protected)
         return {kind};
     auto current = focused();
     if (current.kind == FocusKind::Protected)
         return current;
-    return kind == FocusKind::Editable && current == target ? target : EditTarget{};
+    if (current != target) {
+        EditTarget failed;
+        failed.reason =
+            QObject::tr("Fokus während der Feldprüfung geändert. Warte kurz und starte den Test erneut.");
+        return failed;
+    }
+    if (kind != FocusKind::Editable) {
+        target.kind = FocusKind::Unknown;
+        target.reason = QObject::tr("Windows konnte Feldidentität oder Passwortschutz nicht bestätigen. "
+                                    "Teste ein normales Webseiten-Textfeld.");
+    }
+    return target;
 }
 bool NativeEdit::replace(const EditTarget &target, const QString &text) {
     if (!watching_ || target.kind != FocusKind::Editable)

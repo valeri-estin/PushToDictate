@@ -45,7 +45,7 @@ int main() {
     CHECK(output.acquire().ticket.isEmpty());
     backend.field.kind = FocusKind::Editable;
     for (auto part : {&EditTarget::window, &EditTarget::control, &EditTarget::process, &EditTarget::thread,
-                      &EditTarget::generation}) {
+                      &EditTarget::controlThread, &EditTarget::generation}) {
         auto ticket = output.acquire();
         ++(backend.field.*part);
         CHECK(output.commit(ticket, text) == CommitResult::Rejected);
