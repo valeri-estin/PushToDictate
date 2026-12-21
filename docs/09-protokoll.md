@@ -307,3 +307,9 @@ Windows CI builds a fresh ZIP, extracts it to a Unicode path, tests plugins
 and the synthetic Whisper fixture and renders the main window on the hosted
 runner. Only the ZIP is uploaded. See commit checks for the native result.
 A real clean-device test with a microphone and a user-selected model remains open.
+
+The first Windows run stopped before packaging because the Chrome fixture
+timed out after its second insertion. Electron passed. Run the ZIP probe before
+browser verification and keep upload after all checks. The browser test now
+pumps queued events and gives each successful transition a separate bounded
+deadline. All focus, caret, selection and password assertions still apply.

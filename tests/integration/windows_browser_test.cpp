@@ -110,7 +110,11 @@ app.on('window-all-closed', () => app.quit());
     timer.start();
     bool ready = false, sent = false, middle = false, again = false, selectionRejected = false;
     ptd::windows::WebField last;
+    // Give each confirmed transition its own deadline, independent of browser startup.
+    // Restart only on forward progress so a stuck phase remains bounded.
+    bool passwordPhase = false;
     while (timer.elapsed() < 25000) {
+        app.processEvents();
         QThread::msleep(150);
         const auto window = GetForegroundWindow();
         DWORD process = 0;
@@ -144,6 +148,7 @@ app.on('window-all-closed', () => app.quit());
             if (output.commit(target, "Grüße") != ptd::CommitResult::Requested)
                 return fail("direct write rejected or not confirmed");
             sent = true;
+            timer.restart();
         } else if (sent && ((!middle && phase.startsWith("PTD middle")) ||
                             (middle && !again && phase.startsWith("PTD again")))) {
             const auto host = backend.focused();
@@ -159,6 +164,7 @@ app.on('window-all-closed', () => app.quit());
                 return fail("populated fixture lost focus");
             if (output.commit(target, middle ? "weiter " : "Grüße ") != ptd::CommitResult::Requested)
                 return fail("caret insertion rejected");
+            timer.restart();
             if (middle)
                 again = true;
             else
@@ -166,8 +172,11 @@ app.on('window-all-closed', () => app.quit());
         } else if (again && phase.startsWith("PTD selected")) {
             if (!output.acquire().ticket.isEmpty())
                 return fail("selection accepted");
+            if (!selectionRejected)
+                timer.restart();
             selectionRejected = true;
         } else if (again && phase.startsWith("PTD protected")) {
+            passwordPhase = true;
             if (!selectionRejected)
                 return fail("selection rejection not verified");
             if (output.acquire().kind == ptd::FocusKind::Protected) {
@@ -194,5 +203,7 @@ app.on('window-all-closed', () => app.quit());
         return fail("middle caret not found");
     if (!again)
         return fail("first insertion or caret restoration not confirmed");
-    return fail("second insertion, caret or password transition not confirmed");
+    if (!selectionRejected)
+        return fail("second insertion or caret restoration not confirmed");
+    return fail(passwordPhase ? "password classification not confirmed" : "password focus not reached");
 }
