@@ -105,7 +105,7 @@ Windows before release. Unix permission flags cannot establish Windows ACLs.
 The public-only Windows job uses the standard windows-2025 runner, a
 35-minute limit, read-only checkout without persisted credentials and
 commit-pinned actions. MSYS2 package caching is disabled. Rolling packages
-are a remaining supply-chain dependency. No artifacts or secrets are used.
+are a remaining supply-chain dependency. The Windows package uses no secrets. See the artifact controls below.
 
 ## Windows web fields
 
@@ -162,3 +162,20 @@ change Windows startup approval or policy. Same-user registry writers are
 inside the trust boundary. The read and update are separate operations.
 Tests use a unique non-startup subkey. Verify actual sign-in and removal on
 a test account before release, including a shortcut collision and missing model.
+
+## Portable Windows build
+
+The public Windows job stages a fresh directory from the application, a fixed
+Qt plugin list, German Qt messages, license files and their UCRT64 runtime
+dependencies. It never archives the checkout, settings, test fixtures or model
+directory. Import resolution excludes PATH and rejects missing dependencies
+and Unix emulation runtimes. Tests extract the ZIP outside the build tree and
+launch with only Windows directories on PATH. The probe checks native Qt,
+Schannel, SVG, SQLite, multimedia and a separate synthetic model fixture.
+
+Push and manual runs can publish one verified ZIP up to 100 MiB for one day.
+Pull requests test without uploading. This is a development artifact, unsigned
+and tied to a CI run. Its checksum detects mismatches but cannot authenticate
+a compromised build. Extract only to a trusted fresh folder. Verify on a clean
+Windows machine and audit redistribution notices and corresponding source
+availability before a public release.

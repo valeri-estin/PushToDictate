@@ -1,7 +1,31 @@
-# Windows x64 development build
+# Windows x64
 
-This is an experimental native Qt application. The executable currently
-uses DLLs from MSYS2 UCRT64. A standalone installer is still pending.
+## Portable development ZIP
+
+1. Sign in to GitHub and open [Windows CI](https://github.com/valeri-estin/PushToDictate/actions/workflows/windows-ci.yml).
+   Choose a successful push or manual run on the intended branch. On its
+   **Summary** page, download **PushToDictate-Windows-x64.zip** under **Artifacts**.
+   Downloads expire after one day. To rebuild, select **Run workflow**, choose
+   the branch and click **Run workflow** if the workflow is on the default
+   branch. Otherwise rerun the branch's existing Windows job.
+2. In PowerShell, from the download directory, run
+   `Get-FileHash .\PushToDictate-Windows-x64.zip -Algorithm SHA256`.
+   Compare the hash with the **Verified** notice from the packaging step.
+   Do not use a mismatched archive. These development binaries are unsigned.
+3. Use **Extract All** into a new user-owned folder. Open the extracted
+   **PushToDictate-Windows-x64** folder and run **PushToDictate.exe**.
+   Keep all DLLs, plugins and qt.conf together. No compiler, MSYS2 or separate
+   Qt installation is required. Windows N may require the Media Feature Pack.
+4. Choose or import a trusted speech model in **Models**, select the microphone
+   in **Audio**, then test the hold button. The ZIP contains no model or user data.
+
+Settings, models and optional history remain in the Windows user profile.
+To upgrade, disable login startup, quit from the tray, extract the new build
+to a fresh directory, verify it and re-enable login startup. Keep the old
+folder for rollback. To remove the app, disable startup, quit and remove
+the extracted directory. This leaves profile data intact.
+
+## Build from source
 
 1. Install [MSYS2](https://www.msys2.org/) and open the **UCRT64** shell as a
    standard user. Run `pacman -Syu`. If asked to restart the shell, reopen
@@ -9,12 +33,16 @@ uses DLLs from MSYS2 UCRT64. A standalone installer is still pending.
 2. Install the same build tools as [Windows CI](../.github/workflows/windows-ci.yml).
 
    ```bash
-   pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,qt6-base,qt6-multimedia,libsamplerate,just}
+   pacman -S --needed git mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,pkgconf,qt6-base,qt6-multimedia,qt6-multimedia-wmf,qt6-svg,qt6-translations,python,libsamplerate,just}
    ```
 
 3. In a clean checkout run `just check` and then `just dev` from UCRT64.
    The first build fetches pinned whisper.cpp source. No microphone or
    personal recording is needed to run tests.
+   Run `just windows-package` to create `build/PushToDictate-Windows-x64.zip`.
+   The recipe expects the standard FetchContent checkout in build/_deps.
+   Run `just windows-package-test` with Python 3 to test the dependency rules
+   independently of a Windows build.
 4. Choose a model explicitly, select a microphone and test the in-window
    hold button. The Dictation page uses the internal test field.
 5. Under **Shortcuts**, choose **Set global shortcut** or **Change global

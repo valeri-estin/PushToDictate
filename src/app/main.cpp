@@ -20,6 +20,30 @@
 #include <QTextEdit>
 #include <QTextStream>
 #include <QTimer>
+#ifdef Q_OS_WIN
+#include <QIcon>
+#include <QPluginLoader>
+#include <QSqlDatabase>
+#include <QSslSocket>
+
+// Exercise the unpacked runtime without opening the user profile or registering shortcuts.
+static int probePackage() {
+    if (QGuiApplication::platformName() != "windows" || !QSslSocket::supportsSsl() ||
+        QIcon(":/icons/0.svg").pixmap(24, 24).isNull())
+        return 1;
+    auto db = QSqlDatabase::addDatabase("QSQLITE");
+    db.setDatabaseName(":memory:");
+    if (!db.open())
+        return 2;
+    QPluginLoader media(QCoreApplication::applicationDirPath() +
+                        "/plugins/multimedia/windowsmediaplugin.dll");
+    if (!media.load())
+        return 3;
+    (void)QMediaDevices::audioInputs();
+    return 0;
+}
+#endif
+
 int main(int argc, char **argv) {
     if (argc >= 2 && QByteArray(argv[1]) == "--overlay")
         return ptd::PlatformFactory::runOverlay(argc, argv);
@@ -29,6 +53,10 @@ int main(int argc, char **argv) {
         return ptd::Engine::probeModel(QString::fromLocal8Bit(argv[2])) ? 0 : 1;
     }
     QApplication app(argc, argv);
+#ifdef Q_OS_WIN
+    if (app.arguments().contains("--probe-package"))
+        return probePackage();
+#endif
     app.setApplicationName("PushToDictate");
     app.setOrganizationName("PushToDictate");
     app.setDesktopFileName("dev.estin.PushToDictate");

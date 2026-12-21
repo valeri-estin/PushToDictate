@@ -62,3 +62,11 @@ platform-test:
 # Exercise direct web output in a disposable Windows Chromium session.
 windows-browser-test $browser: build
     ./build/windows_browser_test.exe "$browser"
+
+# Test the Windows archive dependency and environment policies without Qt.
+windows-package-test:
+    python3 -B tools/test_windows_package.py
+
+# Build and verify the standalone x64 ZIP in the MSYS2 UCRT64 shell.
+windows-package: build windows-package-test
+    /ucrt64/bin/python.exe -B tools/windows_package.py

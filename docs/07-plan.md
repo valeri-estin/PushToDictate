@@ -44,4 +44,4 @@ The Windows adapter supports a configurable global dictation shortcut.
 Follow [Windows verification](windows.md) for live checks. Validate guarded direct output in native
 Edit and RichEdit fields. Verify empty and populated web inputs with default
 accessibility settings in target browsers and Electron apps. Preserve preview
-for selections and unsupported custom editors. Windows includes the recording overlay, optional login startup and tray controls. Distribution packaging and device verification remain open.
+for selections and unsupported custom editors. Windows includes the recording overlay, optional login startup and tray controls. A portable x64 ZIP is built and checked in Windows CI. Clean-device verification, release signing and the installer remain open.

@@ -77,7 +77,7 @@ if(WIN32)
   add_library(ptd_platform_windows src/platform/windows/desktop.cpp src/platform/windows/edit.cpp
     src/platform/windows/web.cpp src/platform/windows/shortcut.cpp src/platform/windows/overlay.cpp src/platform/windows/autostart.cpp)
   target_link_libraries(ptd_platform_windows PUBLIC ptd_interfaces PRIVATE Qt6::Widgets user32 wtsapi32 ole32 oleaut32 gdi32 shcore advapi32)
-  qt_add_executable(pushtodictate src/app/main.cpp resources/icons.qrc)
+  qt_add_executable(pushtodictate WIN32 src/app/main.cpp resources/icons.qrc)
   target_link_libraries(pushtodictate PRIVATE ptd_ui ptd_platform_windows)
   install(TARGETS pushtodictate RUNTIME DESTINATION bin COMPONENT app)
   if(BUILD_TESTING)

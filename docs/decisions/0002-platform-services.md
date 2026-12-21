@@ -113,3 +113,12 @@ the shortcut was registered. KDE can receive its portal response later.
 The shared window checks these capabilities and exposes the optional
 minimize-to-tray setting only on Windows. The existing close preference is
 independent. A painted icon covers installations without a desktop icon theme.
+
+## Portable Windows deployment
+
+Use the Windows UCRT64 build and native Media Foundation and Schannel
+plugins. Resolve transitive PE imports with the toolchain's objdump and
+record supplying MSYS2 packages. A relative qt.conf locates the packaged
+plugins. The installer, model selection and Windows profile storage remain
+independent of this ZIP. Keep the Windows GUI subsystem so launching from
+Explorer or at sign-in does not open a console.

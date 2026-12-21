@@ -38,6 +38,10 @@ jobs:
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-qt6-base
             mingw-w64-ucrt-x86_64-qt6-multimedia
+            mingw-w64-ucrt-x86_64-qt6-multimedia-wmf
+            mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qt6-translations
+            mingw-w64-ucrt-x86_64-python
             mingw-w64-ucrt-x86_64-libsamplerate
             mingw-w64-ucrt-x86_64-just
       - name: Build native application and run headless tests
@@ -98,3 +102,22 @@ jobs:
           }
           if ($failed) { exit 1 }
           exit 0
+      - name: Build and verify extracted portable ZIP with a system-only PATH
+        env:
+          PTD_PACKAGE_RUNNER: ${{ runner.environment }}
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          if ! just windows-package 2>&1 | tee package.log; then
+            tail -12 package.log | sed 's/^/::error::/'
+            exit 1
+          fi
+          grep '^Verified PushToDictate-Windows-x64.zip' package.log | sed 's/^/::notice::/'
+      - name: Provide verified portable Windows ZIP for one day
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: build/PushToDictate-Windows-x64.zip
+          archive: false
+          retention-days: 1
+          if-no-files-found: error

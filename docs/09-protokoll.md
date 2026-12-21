@@ -296,3 +296,14 @@ test subkey, including Unicode, conflicting paths, value types and length
 limits. The desktop test checks the tray icon, minimize and close preferences
 and restoration, or reports a missing tray. See commit checks for native
 results. A real Windows sign-out and sign-in remains a device check.
+
+### Portable Windows x64 archive
+
+The packaging tests initially failed because the packager did not exist.
+All three policy tests passed after implementation, covering transitive DLLs,
+missing and unsafe imports and launch environment isolation. Core tests,
+Debian headless tests, formatting and workflow YAML and shell checks passed.
+Windows CI builds a fresh ZIP, extracts it to a Unicode path, tests plugins
+and the synthetic Whisper fixture and renders the main window on the hosted
+runner. Only the ZIP is uploaded. See commit checks for the native result.
+A real clean-device test with a microphone and a user-selected model remains open.
