@@ -176,6 +176,18 @@ int main(int argc, char **argv) {
     emit key.released();
     CHECK(preview->toPlainText().isEmpty() && !prepare->isEnabled() && !enable->isEnabled());
     CHECK(desktop.direct.requests == 2 && desktop.paste.requests == 1 && !desktop.direct.authorized());
+    // A confirmed direct adapter stays automatic even when its grant is clicked again.
+    direct->click();
+    desktop.direct.result = ptd::CommitResult::Requested;
+    prepare->click();
+    emit key.pressed();
+    emit key.released();
+    CHECK(enable->isEnabled());
+    enable->click();
+    CHECK(ptd::Settings().group("output").value("mode") == "automatic");
+    direct->click();
+    CHECK(ptd::Settings().group("output").value("mode") == "automatic");
+    CHECK(ptd::Settings().group("output").value("adapter") == desktop.direct.id());
     ptd::test::Desktop offline;
     offline.keys.close();
     offline.paste.close();

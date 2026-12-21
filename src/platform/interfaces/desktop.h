@@ -100,6 +100,7 @@ struct PlatformCapabilities {
     QStringList notes;
     bool minimizeToTray = false;
     bool synchronousShortcut = false;
+    bool preferThemeIcon = true;
 };
 struct PlatformLabels {
     QString directUnavailable;

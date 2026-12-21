@@ -122,10 +122,37 @@ FocusKind nativeKind(HWND control) {
 }
 
 bool insertNative(HWND control, const QString &text, const std::function<bool()> &stillCurrent) {
-    if (nativeKind(control) != FocusKind::Editable || !stillCurrent())
+    if (text.isEmpty() || nativeKind(control) != FocusKind::Editable || !stillCurrent())
         return false;
+    // Inspect only offsets and length. Do not copy the destination document.
+    struct Range {
+        DWORD start = MAXDWORD, end = MAXDWORD;
+        DWORD_PTR length = 0;
+    };
     DWORD_PTR ignored = 0;
-    return send(control, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(text.utf16()), ignored);
+    const auto read = [&](Range &range) {
+        return send(control, EM_GETSEL, reinterpret_cast<WPARAM>(&range.start),
+                    reinterpret_cast<LPARAM>(&range.end), ignored) &&
+               range.start <= range.end && range.end != MAXDWORD &&
+               send(control, WM_GETTEXTLENGTH, 0, 0, range.length) && range.end <= range.length;
+    };
+    // Standard Edit uses CRLF. RichEdit counts each paragraph mark as one character.
+    const bool plain =
+        className(reinterpret_cast<std::uintptr_t>(control)).compare("Edit", Qt::CaseInsensitive) == 0;
+    QString inserted = text;
+    inserted.replace("\r\n", "\n").replace('\r', '\n');
+    inserted.replace("\n", plain ? "\r\n" : "\r");
+    Range before, after;
+    if (!read(before) || nativeKind(control) != FocusKind::Editable || !stillCurrent() ||
+        !send(control, EM_REPLACESEL, TRUE, reinterpret_cast<LPARAM>(inserted.utf16()), ignored))
+        return false;
+    if (!stillCurrent() || nativeKind(control) != FocusKind::Editable || !read(after) ||
+        after.start != after.end || after.start != before.start + inserted.size() ||
+        (plain && after.length != before.length - (before.end - before.start) + inserted.size()) ||
+        !stillCurrent())
+        return false;
+    send(control, EM_SCROLLCARET, 0, 0, ignored);
+    return true;
 }
 
 bool NativeEdit::watch() {

@@ -213,6 +213,7 @@ class Desktop final : public IPlatformServices, public IFocusGuard, public IClip
         caps.autostart = {true, true, login_.enabled()};
         caps.minimizeToTray = true;
         caps.synchronousShortcut = true;
+        caps.preferThemeIcon = false;
         caps.shortcuts = {shortcut_.available(), shortcut_.available(), shortcut_.bound()};
         caps.overlay = {overlay_.available(), overlay_.available(), false};
         caps.direct = {shortcut_.available(), shortcut_.available(), direct_.authorized()};

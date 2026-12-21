@@ -57,6 +57,26 @@ int main(int argc, char **argv) {
     CHECK(edit->keySequence() == QKeySequence("Ctrl+Alt+F9"));
     save->click();
     CHECK(saved == "Ctrl+Alt+F9" && dialog.result() == QDialog::Accepted);
+    const auto altCaps =
+        QKeySequence(QKeyCombination(Qt::AltModifier, Qt::Key_CapsLock)).toString(QKeySequence::PortableText);
+    CHECK(!parseShortcut(QKeySequence(Qt::Key_CapsLock).toString(QKeySequence::PortableText)));
+    ShortcutDialog capsEditor(nullptr, "Ctrl+Alt+F9", [&](const QString &sequence) {
+        saved = sequence;
+        return QString();
+    });
+    auto *capsEdit = capsEditor.findChild<QKeySequenceEdit *>();
+    auto *capsSave = capsEditor.findChild<QPushButton *>("saveShortcut");
+    QKeyEvent capsPress(QEvent::KeyPress, Qt::Key_CapsLock, Qt::AltModifier);
+    QKeyEvent capsRelease(QEvent::KeyRelease, Qt::Key_CapsLock, Qt::AltModifier);
+    QApplication::sendEvent(capsEdit, &capsPress);
+    QApplication::sendEvent(capsEdit, &capsRelease);
+    CHECK(capsEdit->keySequence().toString(QKeySequence::PortableText) == altCaps && capsSave->isEnabled());
+    capsSave->click();
+    CHECK(saved == altCaps && capsEditor.result() == QDialog::Accepted);
+    const auto caps = parseShortcut(saved);
+    CHECK(caps && caps->vk == VK_CAPITAL && caps->mods == MOD_ALT);
+    CHECK(caps->matches(MAKELPARAM(MOD_ALT, VK_CAPITAL)));
+    saved = "Ctrl+Alt+F9";
     ShortcutDialog cancelled(nullptr, saved, [&](const QString &sequence) {
         saved = sequence;
         return QString();
@@ -80,6 +100,9 @@ int main(int argc, char **argv) {
                              GetModuleHandleW(nullptr), nullptr);
     CHECK(a && b);
     Registration first, second;
+    CHECK(first.apply(a, altCaps, {}).isEmpty());
+    CHECK(first.name() == altCaps);
+    first.clear(a);
     const QString one = "Ctrl+Shift+F22", two = "Ctrl+Shift+F23";
     CHECK(first.apply(a, one, {}).isEmpty());
     CHECK(second.apply(b, two, {}).isEmpty());

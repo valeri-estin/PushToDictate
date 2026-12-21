@@ -1,4 +1,6 @@
 {
+  "Diese Kombination wird nicht unterstützt. Wähle eine andere Diktiertaste.": "This shortcut is not supported. Choose a different dictation key.",
+  "Automatisches Einfügen ist aktiviert.": "Automatic paste is enabled.",
   "Klicke in ein normales Textfeld auf der Webseite. Die Adressleiste wird nicht unterstützt.": "Click a plain text field on the web page. The address bar is not supported.",
   "Webfeld nicht eindeutig bearbeitbar. Teste ein leeres Textfeld ohne Markierung.": "Cannot verify this web field. Try an empty input without a selection.",
   "Kein beschreibbares Windows-Textfeld. Klicke in den Textbereich eines neuen Editor-Tabs.": "No writable Windows text field. Click in the document area of a new Notepad tab.",
@@ -335,7 +337,7 @@
   "Klicke in das Feld und drücke die gewünschte Tastenkombination.": "Click the field and press your preferred shortcut.",
   "Standard": "Default",
   "Speichern": "Save",
-  "Verwende Strg oder Alt mit einem Buchstaben, einer Ziffer, der Leertaste oder einer Navigationstaste. F1 bis F24 sind auch einzeln möglich, außer F12.": "Use Ctrl or Alt with a letter, digit, Space or navigation key. You can also use F1 through F24 on their own, except F12.",
+  "Verwende Strg oder Alt mit einem Buchstaben, einer Ziffer, der Feststelltaste, der Leertaste oder einer Navigationstaste. F1 bis F24 sind auch einzeln möglich, außer F12.": "Use Ctrl or Alt with a letter, digit, Caps Lock, Space or navigation key. You can also use F1 through F24 on their own, except F12.",
   "Die Tastenkombination konnte nicht gespeichert werden.": "The shortcut could not be saved.",
   "%1 ist bereits belegt oder nicht verfügbar. Wähle eine andere Tastenkombination.": "%1 is already in use or unavailable. Choose a different shortcut.",
   "Oben mittig auf dem aktiven Bildschirm. Das Overlay zeigt Pegel und Dauer ohne Diktattext. Klicks gehen an das Fenster darunter.": "Top center of the active display. The overlay shows level and duration without dictated text. Clicks pass through to the window below."

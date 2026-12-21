@@ -146,24 +146,27 @@ Window::Window(IPlatformServices &platform, bool headless, QWidget *parent)
     setWindowTitle("PushToDictate");
     resize(1100, 820);
     setMinimumSize(720, 550);
-    auto icon = QIcon::fromTheme("audio-input-microphone");
+    auto icon = support_.preferThemeIcon ? QIcon::fromTheme("audio-input-microphone") : QIcon();
     if (icon.isNull()) {
-        // Windows may have neither a desktop icon theme nor an SVG plugin.
-        QPixmap image(64, 64);
-        image.fill(Qt::transparent);
-        QPainter painter(&image);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor("#6546da"));
-        painter.drawRoundedRect(2, 2, 60, 60, 16, 16);
-        painter.setBrush(Qt::white);
-        painter.drawRoundedRect(24, 11, 16, 26, 8, 8);
-        painter.setPen(QPen(Qt::white, 4, Qt::SolidLine, Qt::RoundCap));
-        painter.drawArc(17, 14, 30, 30, 180 * 16, 180 * 16);
-        painter.drawLine(32, 44, 32, 52);
-        painter.drawLine(25, 52, 39, 52);
-        painter.end();
-        icon = QIcon(image);
+        // A theme microphone may be black on a dark Windows taskbar.
+        for (int size : {16, 20, 24, 28, 32, 40, 48, 64}) {
+            QPixmap image(size, size);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.scale(size / 64.0, size / 64.0);
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(QColor("#6546da"));
+            painter.drawRoundedRect(2, 2, 60, 60, 16, 16);
+            painter.setBrush(Qt::white);
+            painter.drawRoundedRect(24, 11, 16, 26, 8, 8);
+            painter.setPen(QPen(Qt::white, 4, Qt::SolidLine, Qt::RoundCap));
+            painter.drawArc(17, 14, 30, 30, 180 * 16, 180 * 16);
+            painter.drawLine(32, 44, 32, 52);
+            painter.drawLine(25, 52, 39, 52);
+            painter.end();
+            icon.addPixmap(image);
+        }
     }
     setWindowIcon(icon);
     engine_ = new Engine;
@@ -959,12 +962,15 @@ void Window::setupUi() {
         if (controller_.active() || busy_ || meter_ || outputTestActive_ ||
             controller_.state() == State::Paused)
             return;
+        const bool confirmed = usesDirect() && settings_.group("output").value("mode") == "automatic";
         if (!direct_.authorize()) {
+            refreshOutput();
             notify(platform_.labels().directSetup);
             return;
         }
         auto options = settings_.group("output");
-        options["mode"] = "preview";
+        if (!confirmed)
+            options["mode"] = "preview";
         options["adapter"] = direct_.id();
         if (!settings_.replace("output", options)) {
             direct_.close();
@@ -973,7 +979,7 @@ void Window::setupUi() {
         }
         output_.close();
         outputTestRequested_ = false;
-        notify(platform_.labels().directReady);
+        notify(confirmed ? tr("Automatisches Einfügen ist aktiviert.") : platform_.labels().directReady);
         refresh();
     });
     outputAdapterLabel_ = label(QString(), "muted");

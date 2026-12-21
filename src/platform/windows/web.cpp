@@ -280,8 +280,7 @@ void run(const EditTarget &host, Exchange &channel) {
     const bool sent = content.data && std::chrono::steady_clock::now() < deadline &&
                       GetForegroundWindow() == window && value->SetValue(content.data) == S_OK;
     channel.delivered.set_value(
-        sent && (original.view().isEmpty() ||
-                 confirmInsertion(element.ptr, value.ptr, merged, host.caret.offset + text.size(), window)));
+        sent && confirmInsertion(element.ptr, value.ptr, merged, host.caret.offset + text.size(), window));
 }
 
 std::shared_ptr<Exchange> start(const EditTarget &host) {

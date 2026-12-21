@@ -59,11 +59,14 @@ the extracted directory. This leaves profile data intact.
   launch and after a pause. **Default** loads the suggestion into the editor.
   Choose **Save** to apply it. **Cancel** preserves the current binding.
   **Remove** clears both the active key and the stored assignment.
-- Use Ctrl or Alt, optionally with Shift, and A–Z, 0–9, Space, Enter,
+- Use Ctrl or Alt, optionally with Shift, and A–Z, 0–9, Caps Lock, Space, Enter,
   Backspace, Insert, Delete, Home, End, Page Up, Page Down or an arrow.
   F1–F24 except F12 can also be used alone. F13 is suitable for devices
   already configured to send it. Multi-step sequences, Windows-key shortcuts,
   Ctrl+Alt+Delete, Alt+F4 and F12 are not supported.
+- For **Alt+Caps Lock**, hold Alt, tap Caps Lock, release both and click
+  **Save**. Caps Lock alone remains unavailable. Windows or keyboard software
+  may still change the keyboard's lock state. Test on the intended keyboard.
 - Windows may reserve other combinations. A failed change keeps the original
   registration. If another application claims the saved key before startup,
   select a different shortcut or use the hold button. The app does not take
@@ -84,11 +87,19 @@ the extracted directory. This leaves profile data intact.
    release its main key. The test uses fixed Unicode text without a microphone.
 3. Check that the text appeared exactly once without Enter. Only then
    select **Test passed · Enable automatic paste**. The app restores this
-   choice on restart. Use **Revoke permission** to return to preview.
+   choice on restart and keeps it when reauthorizing the same adapter.
+   Use **Revoke permission** to return to preview.
 4. Keep the same field focused throughout recording and transcription.
    Native Edit and RichEdit insertion replaces the selection or inserts at the caret.
    Check the destination manually after an ambiguous timeout. Never retry
    automatically. After a session lock, reauthorize the output if needed.
+
+For a real dictation, click the destination, hold the global shortcut while
+speaking and release it without switching windows. The in-app hold button
+always uses the internal test field. Check the target before repeating an
+unconfirmed write. A pending preview from a previous dictation may still
+be visible. Native output checks the resulting caret and scrolls it into
+view. Web output checks the resulting value even for initially empty fields.
 
 ### If the paste test does not insert text
 
@@ -141,7 +152,7 @@ Use **Revoke permission** to stop automatic output on both routes.
 4. Choose **Keep in system tray when minimized** to hide the taskbar window
    when minimizing. This defaults to off. **Keep in system tray when closed**
    is independent and defaults to on.
-5. Click the microphone icon in the notification area (possibly under hidden
+5. Click the white microphone on a purple background in the notification area (possibly under hidden
    icons) or launch the app again to reopen it. Use the tray menu to quit.
 
 Sign out and back in to verify one instance starts. Verify that a second manual

@@ -324,3 +324,13 @@ Core, archive policy, translations, formatting and workflow syntax passed.
 The native CI test exercises an isolated Windows Edit child across processes.
 The actual Windows 11 Notepad provider and Brave configuration remain device
 checks. Test a new document and Paste-test.html, not the browser address bar.
+
+### Windows shortcut, delivery and tray regressions
+
+An isolated Qt key editor captured Alt+CapsLock. The platform contract failed
+when reauthorizing a confirmed adapter reverted to preview. After correction,
+core, 13 Debian checks, the isolated contract, archive policy tests, formatting
+and translations passed. Windows CI covers Alt+CapsLock capture, saving and
+registration, tray icon contrast at three sizes, limited Edit controls,
+multiline RichEdit and browser textarea output. Actual Windows 11 Notepad,
+Brave/Pastebin, Caps Lock behavior and the taskbar need device verification.

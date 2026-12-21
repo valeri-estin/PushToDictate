@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
     if (!page.open(QIODevice::WriteOnly))
         return fail("fixture creation failed");
     page.write(R"HTML(<!doctype html><meta charset="utf-8"><title>PTD waiting</title>
-        <label>First<input id="first" autofocus></label>
+        <label>First<textarea id="first" autofocus></textarea></label>
         <label>Second<input id="second" value="Keep me"></label>
         <label>Password<input type="password" id="secret"></label>
         <script>
@@ -44,9 +44,13 @@ int main(int argc, char **argv) {
           if(firstField.value==='' && document.activeElement===firstField) document.title='PTD ready';
           if(firstField.value!=='Grüße' || secretField.value) return;
           if(document.title==='PTD ready' && other.value==='Keep me') {
-            other.focus();
-            other.setSelectionRange(5,5);
-            document.title='PTD middle';
+            // Let UI Automation verify the first value before deliberately moving focus.
+            document.title='PTD inserted';
+            setTimeout(()=>{
+              other.focus();
+              other.setSelectionRange(5,5);
+              document.title='PTD middle';
+            },500);
           }
           if(other.value==='Keep Grüße me' && document.title==='PTD middle') {
             if(other.selectionStart===11 && other.selectionEnd===11) document.title='PTD again';

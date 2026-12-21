@@ -8,7 +8,8 @@
 namespace ptd::windows {
 namespace {
 QString invalidShortcut() {
-    return QObject::tr("Verwende Strg oder Alt mit einem Buchstaben, einer Ziffer, der Leertaste oder einer "
+    return QObject::tr("Verwende Strg oder Alt mit einem Buchstaben, einer Ziffer, der Feststelltaste, der "
+                       "Leertaste oder einer "
                        "Navigationstaste. F1 bis F24 sind auch einzeln möglich, außer F12.");
 }
 UINT virtualKey(Qt::Key key) {
@@ -17,6 +18,8 @@ UINT virtualKey(Qt::Key key) {
     if (key >= Qt::Key_F1 && key <= Qt::Key_F24 && key != Qt::Key_F12)
         return VK_F1 + (key - Qt::Key_F1);
     switch (key) {
+    case Qt::Key_CapsLock:
+        return VK_CAPITAL;
     case Qt::Key_Space:
         return VK_SPACE;
     case Qt::Key_Home:
@@ -160,8 +163,12 @@ ShortcutDialog::ShortcutDialog(QWidget *parent, const QString &stored, Apply app
     connect(save, &QPushButton::clicked, this,
             [edit, submit] { submit(edit->keySequence().toString(QKeySequence::PortableText)); });
     connect(edit, &QKeySequenceEdit::keySequenceChanged, this, [save, error](const QKeySequence &sequence) {
-        save->setEnabled(parseShortcut(sequence.toString(QKeySequence::PortableText)).has_value());
-        error->hide();
+        const bool valid = parseShortcut(sequence.toString(QKeySequence::PortableText)).has_value();
+        save->setEnabled(valid);
+        error->setText(valid || sequence.isEmpty()
+                           ? QString()
+                           : tr("Diese Kombination wird nicht unterstützt. Wähle eine andere Diktiertaste."));
+        error->setVisible(!error->text().isEmpty());
     });
     setMinimumWidth(460);
     edit->setFocus();

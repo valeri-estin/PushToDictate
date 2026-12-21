@@ -40,8 +40,11 @@ int main(int argc, char **argv) {
         QObject::connect(&verify, &QTimer::timeout, &host, [&] {
             wchar_t data[32]{};
             GetWindowTextW(field, data, 32);
-            if (QString::fromWCharArray(data) == "Grüße")
-                app.exit(0);
+            if (QString::fromWCharArray(data) == "Grüße") {
+                verify.stop();
+                // Remain alive while the writer verifies the selection after delivery.
+                QTimer::singleShot(500, &host, [&] { app.exit(0); });
+            }
         });
         verify.start(50);
         QTimer::singleShot(15000, &host, [&] { app.exit(1); });
@@ -97,6 +100,19 @@ int main(int argc, char **argv) {
             return 0;
         }
         CHECK(tray->isVisible() && !tray->icon().isNull());
+        for (int size : {16, 24, 32}) {
+            const auto icon = tray->icon().pixmap(size, size).toImage();
+            int light = 0, purple = 0;
+            for (int y = 0; y < icon.height(); ++y)
+                for (int x = 0; x < icon.width(); ++x) {
+                    const auto c = icon.pixelColor(x, y);
+                    if (c.alpha() < 200)
+                        continue;
+                    light += c.red() > 225 && c.green() > 225 && c.blue() > 225;
+                    purple += c.blue() > 175 && c.blue() - c.green() > 70;
+                }
+            CHECK(light >= size / 2 && purple >= size * size / 4);
+        }
         minimize->click();
         CHECK(ptd::Settings().group("app").value("minimizeToTray").toBool());
         window.showMinimized();
@@ -127,6 +143,12 @@ int main(int argc, char **argv) {
     wchar_t result[32]{};
     GetWindowTextW(field, result, 32);
     CHECK(QString::fromWCharArray(result) == "aGrüßeb");
+    // Delivery of EM_REPLACESEL is not evidence that the control accepted the text.
+    SendMessageW(field, EM_SETLIMITTEXT, 7, 0);
+    CHECK(!ptd::windows::insertNative(field, "ignored", current));
+    SendMessageW(field, EM_SETLIMITTEXT, 128, 0);
+    SendMessageW(field, EM_SETSEL, 1, 6);
+    CHECK(ptd::windows::insertNative(field, "Grüße", current));
     SendMessageW(field, EM_SETPASSWORDCHAR, L'*', 0);
     CHECK(ptd::windows::nativeKind(field) == ptd::FocusKind::Protected);
     CHECK(!ptd::windows::insertNative(field, "blocked", current));
@@ -137,6 +159,17 @@ int main(int argc, char **argv) {
     CHECK(QString::fromWCharArray(result) == "aGrüßeb");
     DestroyWindow(field);
     CHECK(!ptd::windows::insertNative(field, "blocked", current));
+    // Exercise the RichEdit family as well as a plain EDIT, including paragraph movement.
+    auto richLibrary = LoadLibraryExW(L"Msftedit.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    CHECK(richLibrary);
+    HWND rich = CreateWindowExW(0, L"RICHEDIT50W", L"", WS_POPUP | ES_MULTILINE, 0, 0, 300, 150, nullptr,
+                                nullptr, GetModuleHandleW(nullptr), nullptr);
+    CHECK(rich && ptd::windows::insertNative(rich, "Grüße\nKöln", current));
+    CHECK(ptd::windows::insertNative(rich, "!", current));
+    GetWindowTextW(rich, result, 32);
+    CHECK(QString::fromWCharArray(result).remove('\r').remove('\n') == "GrüßeKöln!");
+    DestroyWindow(rich);
+    FreeLibrary(richLibrary);
     auto desktop = ptd::PlatformFactory::create();
     const auto report = desktop->inspect().result();
     CHECK(!report.paste.supported && !report.direct.supported && !report.notes.isEmpty());

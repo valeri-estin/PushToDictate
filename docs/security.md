@@ -190,3 +190,15 @@ obtained from the exact native control. A conflicting handle is rejected.
 Explicit password, writable and enabled checks still apply. Rejections show
 only localized category messages. The portable test page is static and has a
 restrictive content security policy. Browser address bars remain excluded.
+
+### Windows delivery confirmation
+
+Native Edit and RichEdit check selection offsets before and after a single
+write without retrieving the document. Plain Edit also checks the length
+delta. A matching caret is evidence of movement, not proof of exact content.
+Web fields must expose the expected UI Automation value even when initially
+empty. Later changes by a site cannot be ruled out. Failed confirmation keeps
+the preview and never triggers an automatic retry. A repeat grant preserves
+automatic mode only for the already confirmed adapter. Switching adapters
+still requires a test. Caps Lock requires Ctrl or Alt and is handled through
+RegisterHotKey without changing the system lock state programmatically.
